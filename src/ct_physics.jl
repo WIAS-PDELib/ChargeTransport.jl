@@ -97,6 +97,10 @@ function etaFunction!(u, node::VoronoiFVM.Node, data, icc)
 
     E = data.tempBEE1[icc]
 
+    if iszero(data.params.chargeNumbers[icc]) # neutral species: s = 1, no electrostatic term
+        return (u[icc] * data.constants.q + E) / (data.constants.k_B * data.params.temperature)
+    end
+
     return data.params.chargeNumbers[icc] / (data.constants.k_B * data.params.temperature) * ((u[icc] - u[data.index_psi]) * data.constants.q + E)
 
 end
@@ -111,6 +115,10 @@ function etaFunction!(u, bnode::VoronoiFVM.BNode, data, icc) # bnode.index refer
 
     get_BEE!(icc, bnode::VoronoiFVM.BNode, data)
     E = data.tempBEE1[icc]
+
+    if iszero(data.params.chargeNumbers[icc]) # neutral species: s = 1, no electrostatic term
+        return (u[icc] * data.constants.q + E) / (data.constants.k_B * data.params.temperature)
+    end
 
     return data.params.chargeNumbers[icc] / (data.constants.k_B * data.params.temperature) * ((u[icc] - u[data.index_psi]) * data.constants.q + E)
 end
@@ -147,6 +155,10 @@ function etaFunction(sol, ireg::Int, ctsys, icc::QType)
     solcc = view(sol[icc, :], subgrid(grid, [ireg]))
     solpsi = view(sol[data.index_psi, :], subgrid(grid, [ireg]))
 
+    if iszero(data.params.chargeNumbers[icc]) # neutral species: s = 1, no electrostatic term
+        return @. (solcc * data.constants.q + Ecc) / (data.constants.k_B * data.params.temperature)
+    end
+
     return @. data.params.chargeNumbers[icc] / (data.constants.k_B * data.params.temperature) * ((solcc - solpsi) * data.constants.q + Ecc)
 end
 
@@ -157,14 +169,17 @@ $(TYPEDSIGNATURES)
 The argument of the statistics function for given ``\\varphi_\\alpha``
 and ``\\psi``
 
-``z_\\alpha / (k_B  T)   ( (\\varphi_\\alpha - \\psi) * q + E_\\alpha ).``
+``z_\\alpha / (k_B  T)   ( (\\varphi_\\alpha - \\psi) * q + E_\\alpha ),``
+
+and ``( \\varphi_\\alpha  q + E_\\alpha ) / (k_B  T)`` for neutral species (``z_\\alpha = 0``).
 
 The parameters ``E_\\alpha`` and ``z_\\alpha`` are given as vectors.
 This function may be used to compute the charge density, i.e. the
 right-hand side of the Poisson equation.
 """
 function etaFunction(psi, phi, temperature, E, z, constants)
-    return @. z / (constants.k_B * temperature) * ((phi - psi) * constants.q + E)
+    return @. ifelse(iszero(z), (phi * constants.q + E) / (constants.k_B * temperature),
+        z / (constants.k_B * temperature) * ((phi - psi) * constants.q + E))
 end
 
 ##########################################################
@@ -1194,7 +1209,8 @@ function storage!(f, u, node, data, ::Type{OutOfEquilibrium})
         icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
 
         ncc = get_density!(u, node, data, icc)
-        f[icc] = q * params.chargeNumbers[icc] * ncc
+        z = params.chargeNumbers[icc]
+        f[icc] = iszero(z) ? ncc : q * z * ncc # neutral species are scaled with 1 instead of q z
     end
     for iicc in data.trapCarrierList
         icc = iicc.trapCarrier            # species number chosen by user
@@ -1371,12 +1387,18 @@ function chargeCarrierFlux!(f, u, edge, data, icc, ::Type{ExcessChemicalPotentia
 
     etak, etal = etaFunction!(u, edge, data, icc)
 
-    Q = params.chargeNumbers[icc] * ((dpsi * q - bandEdgeDiff) / (k_B * params.temperature)) + (etal - etak) - log(data.F[icc](etal)) + log(data.F[icc](etak))
+    if iszero(params.chargeNumbers[icc]) # neutral species: no electrostatic term, equation scaled with 1 instead of z q
+        Q = - bandEdgeDiff / (k_B * params.temperature) + (etal - etak) - log(data.F[icc](etal)) + log(data.F[icc](etak))
+        c = 1.0
+    else
+        Q = params.chargeNumbers[icc] * ((dpsi * q - bandEdgeDiff) / (k_B * params.temperature)) + (etal - etak) - log(data.F[icc](etal)) + log(data.F[icc](etak))
+        c = params.chargeNumbers[icc] * q
+    end
     bp, bm = fbernoulli_pm(Q)
 
     ncck, nccl = get_density!(u, edge, data, icc)
 
-    f[icc] = - params.chargeNumbers[icc] * q * j0 * (bm * nccl - bp * ncck)
+    f[icc] = - c * j0 * (bm * nccl - bp * ncck)
 
     return
 

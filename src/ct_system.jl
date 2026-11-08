@@ -152,6 +152,26 @@ $(SIGNATURES)
 
 This method takes the user information concerning present ionic charge carriers,
 builds a struct of Type IonicCarrier and add this struct to the ionicCarrierList.
+
+Ionic carriers follow lattice-gas statistics (`FermiDiracMinusOne`) with
+``n_\\alpha = N_\\alpha F_{-1}(\\eta_\\alpha)`` and
+``\\eta_\\alpha = ( s_\\alpha (q \\varphi_\\alpha + E_\\alpha) - z_\\alpha q \\psi ) / (k_B T)``,
+where ``s_\\alpha = z_\\alpha`` for charged and ``s_\\alpha = 1`` for neutral carriers.
+The charge number may be zero (neutral species). The continuity equation of a charged
+carrier is scaled with ``q z_\\alpha``, the one of a neutral carrier with 1.
+
+The energy level ``E_\\alpha`` (`params.bandEdgeEnergy`) has to be given in every region of the carrier
+unless it is computed by `equilibrium_solve!(...; vacancyEnergyCalculation = true)`; otherwise
+`equilibrium_solve!` throws an error if it is exactly zero, since that is the default of an unset value.
+For a neutral carrier with uniform equilibrium density ``n_0`` (at ``\\varphi_\\alpha = 0``):
+``E_\\alpha = k_B T \\ln(n_0 / (N_\\alpha - n_0))``.
+
+Restrictions for neutral carriers (``z_\\alpha = 0``):
+- only the `ExcessChemicalPotential` flux is implemented (the `System` constructor throws an error otherwise);
+- the density of states and the mobility have to be constant within a region (nodal values are ignored by this flux);
+- during the generation ramp the potential ``\\varphi_\\alpha`` is fixed to zero by a penalty on
+  boundary regions only, hence the interfaces of the regions the carrier lives in have to be boundary regions;
+- reactions (`enableReaction`) are only evaluated in region 2.
 """
 function enable_ionic_carrier!(data; ionicCarrier::Int64, regions::Array{Int64, 1})
 
@@ -1257,6 +1277,14 @@ function System(grid, data; kwargs...)
         data.qFModel = DiscontQF
     end
 
+    # The other flux schemes multiply the flux by the charge number and would silently give zero flux.
+    for iicc in data.ionicCarrierList
+        icc = iicc.ionicCarrier
+        if iszero(data.params.chargeNumbers[icc]) && data.fluxApproximation[icc] != ExcessChemicalPotential
+            error("Ionic carrier $icc has charge number zero, which is only implemented for the ExcessChemicalPotential flux.")
+        end
+    end
+
     # At this point, we choose a system based on usual integer indexing or quantity indexing.
     ctsys = build_system(grid, data, data.qFModel; kwargs...)
 
@@ -1369,54 +1397,9 @@ function build_system(grid, data, ::Type{ContQF}; kwargs...)
         end
     end
 
-    q = data.constants.q
-    k_B = data.constants.k_B
-    T = data.params.temperature
-
     # if ionic carriers are present
     for iicc in data.ionicCarrierList
         enable_species!(ctsys, iicc.ionicCarrier, iicc.regions)
-
-        for ireg in iicc.regions
-
-            icc = iicc.ionicCarrier # species number chosen by user
-            iphin = data.bulkRecombination.iphin # integer index of φ_n
-            iphip = data.bulkRecombination.iphip # integer index of φ_p
-
-            ## in case user did not define any energy, give some suitable initial guess
-            if data.params.bandEdgeEnergy[icc, ireg] == 0.0 && ireg > 1
-
-                ## give some initial value of ionic energy level
-                En1 = data.params.bandEdgeEnergy[iphin, ireg - 1]
-                Ep1 = data.params.bandEdgeEnergy[iphip, ireg - 1]
-                Nn1 = data.params.densityOfStates[iphin, ireg - 1]
-                Np1 = data.params.densityOfStates[iphip, ireg - 1]
-                C1 = data.params.doping[iphin, ireg - 1] - data.params.doping[iphip, ireg - 1]
-                Nintr1 = sqrt(Nn1 * Np1 * exp((En1 - Ep1) / (-k_B * T)))
-
-                psi1 = (En1 + Ep1) / (2 * q) - 0.5 * (k_B * T / q) * log(Nn1 / Np1) + (k_B * T / q) * asinh(C1 / (2 * Nintr1))
-                ###
-                En2 = data.params.bandEdgeEnergy[iphin, ireg + 1]
-                Ep2 = data.params.bandEdgeEnergy[iphip, ireg + 1]
-                Nn2 = data.params.densityOfStates[iphin, ireg + 1]
-                Np2 = data.params.densityOfStates[iphip, ireg + 1]
-                C2 = data.params.doping[iphin, ireg + 1] - data.params.doping[iphip, ireg + 1]
-                Nintr2 = sqrt(Nn2 * Np2 * exp((En2 - Ep2) / (-k_B * T)))
-
-                psi2 = (En2 + Ep2) / (2 * q) - 0.5 * (k_B * T / q) * log(Nn2 / Np2) + (k_B * T / q) * asinh(C2 / (2 * Nintr2))
-
-                Na = data.params.densityOfStates[icc, ireg]
-                za = data.params.chargeNumbers[icc]
-                Ca = data.params.doping[icc, ireg]
-
-                Ea = trunc((k_B * T * log((Ca / Na) / (1 - Ca / Na)) + za * q * (psi1 + psi2) / 2) / q, digits = 3) * q
-
-                data.params.bandEdgeEnergy[icc, ireg] = Ea
-
-            end
-
-        end
-
     end
 
     # if traps are present
@@ -1735,6 +1718,18 @@ Function which calculates the equilibrium solution in case of non-present fluxes
 function equilibrium_solve!(ctsys::System; inival = VoronoiFVM.unknowns(ctsys.fvmsys, inival = 0.0), control = VoronoiFVM.NewtonControl(), nonlinear_steps = 20.0, vacancyEnergyCalculation::Bool = false, verbose::Bool = false, yabstol::Float64 = 1.0e-2, ytol::Float64 = 1.0e-4, maxiter::Int64 = 15) # last three are extended-only keywords for vacancyEnergyCalculation = true
 
     ## by default vacancyEnergyCalculation is false.
+    ## Then the ionic energy levels have to be given: an unset level stays at the default 0.0,
+    ## which would silently give a plausible but wrong solution.
+    if !vacancyEnergyCalculation
+        data = ctsys.fvmsys.physics.data
+        for iicc in data.ionicCarrierList, ireg in iicc.regions
+            icc = iicc.ionicCarrier
+            if iszero(data.params.bandEdgeEnergy[icc, ireg])
+                error("Ionic carrier $icc has no energy level in region $ireg: params.bandEdgeEnergy[$icc, $ireg] is exactly zero, which is treated as not set. Give the energy level explicitly (a nonzero value), or use vacancyEnergyCalculation = true.")
+            end
+        end
+    end
+
     return _equilibrium_solve!(Val(vacancyEnergyCalculation), ctsys; inival = inival, control = control, nonlinear_steps = nonlinear_steps, verbose = verbose, yabstol = yabstol, ytol = ytol, maxiter = maxiter)
 
 end
@@ -1894,6 +1889,66 @@ end
 """
 $(TYPEDSIGNATURES)
 
+Starting values for the ionic energy levels which are not set (exactly zero), used by
+`equilibrium_solve!` with `vacancyEnergyCalculation = true` before its first equilibrium solve.
+
+"""
+function initial_ionic_energies!(data)
+
+    q = data.constants.q
+    k_B = data.constants.k_B
+    T = data.params.temperature
+
+    for iicc in data.ionicCarrierList
+
+        for ireg in iicc.regions
+
+            icc = iicc.ionicCarrier # species number chosen by user
+            iphin = data.bulkRecombination.iphin # integer index of φ_n
+            iphip = data.bulkRecombination.iphip # integer index of φ_p
+
+            ## in case user did not define any energy, give some suitable initial guess
+            if data.params.bandEdgeEnergy[icc, ireg] == 0.0 && ireg > 1
+
+                ## give some initial value of ionic energy level
+                En1 = data.params.bandEdgeEnergy[iphin, ireg - 1]
+                Ep1 = data.params.bandEdgeEnergy[iphip, ireg - 1]
+                Nn1 = data.params.densityOfStates[iphin, ireg - 1]
+                Np1 = data.params.densityOfStates[iphip, ireg - 1]
+                C1 = data.params.doping[iphin, ireg - 1] - data.params.doping[iphip, ireg - 1]
+                Nintr1 = sqrt(Nn1 * Np1 * exp((En1 - Ep1) / (-k_B * T)))
+
+                psi1 = (En1 + Ep1) / (2 * q) - 0.5 * (k_B * T / q) * log(Nn1 / Np1) + (k_B * T / q) * asinh(C1 / (2 * Nintr1))
+                ###
+                En2 = data.params.bandEdgeEnergy[iphin, ireg + 1]
+                Ep2 = data.params.bandEdgeEnergy[iphip, ireg + 1]
+                Nn2 = data.params.densityOfStates[iphin, ireg + 1]
+                Np2 = data.params.densityOfStates[iphip, ireg + 1]
+                C2 = data.params.doping[iphin, ireg + 1] - data.params.doping[iphip, ireg + 1]
+                Nintr2 = sqrt(Nn2 * Np2 * exp((En2 - Ep2) / (-k_B * T)))
+
+                psi2 = (En2 + Ep2) / (2 * q) - 0.5 * (k_B * T / q) * log(Nn2 / Np2) + (k_B * T / q) * asinh(C2 / (2 * Nintr2))
+
+                Na = data.params.densityOfStates[icc, ireg]
+                za = data.params.chargeNumbers[icc]
+                Ca = data.params.doping[icc, ireg]
+
+                Ea = trunc((k_B * T * log((Ca / Na) / (1 - Ca / Na)) + za * q * (psi1 + psi2) / 2) / q, digits = 3) * q
+
+                data.params.bandEdgeEnergy[icc, ireg] = Ea
+
+            end
+
+        end
+
+    end
+
+    return nothing
+end
+
+"""
+$(TYPEDSIGNATURES)
+
 Extended implementation of equilibrium_solve: vacancyEnergyCalculation = true.
 Calculates the energy value for the vacancies via the secant method.
 We will use this method to calculate suitable values for vacancy energy levels and internally modify the corresponding parameter.
@@ -1901,7 +1956,8 @@ We will use this method to calculate suitable values for vacancy energy levels a
 """
 function _equilibrium_solve!(::Val{true}, ctsys::System; inival, control, nonlinear_steps, verbose, yabstol, ytol, maxiter)
 
-    # do once the equilibrium_solve to have a proper initial value.
+    # starting values for the energy levels which are not set, then once the equilibrium_solve to have a proper initial value.
+    initial_ionic_energies!(ctsys.fvmsys.physics.data)
     inival = _equilibrium_solve!(Val(false), ctsys; inival = inival, control = control, nonlinear_steps = nonlinear_steps, verbose, yabstol = yabstol, ytol = ytol, maxiter = maxiter)
 
     # --- define save function evaluation for the function, we want to find root of ---
@@ -2050,8 +2106,12 @@ function get_current_val(ctsys, U, Uold, Δt)
     IEdge = VoronoiFVM.integrate_∇TxFlux(ctsys.fvmsys, tf, U)
     IEdgeOld = VoronoiFVM.integrate_∇TxFlux(ctsys.fvmsys, tf, Uold)
 
+    # neutral ionic carriers have a particle flux, which does not contribute to the current
+    data = ctsys.fvmsys.physics.data
+    ineutral = [iicc.ionicCarrier for iicc in data.ionicCarrierList if iszero(data.params.chargeNumbers[iicc.ionicCarrier])]
+
     current = 0.0
-    for ii in 1:(length(IEdge) - 1)
+    for ii in setdiff(1:(length(IEdge) - 1), ineutral)
         current = current + IEdge[ii]
     end
 
@@ -2074,9 +2134,13 @@ function get_current_val(ctsys, U)
 
     IEdge = VoronoiFVM.integrate_∇TxFlux(ctsys.fvmsys, tf, U)
 
+    # neutral ionic carriers have a particle flux, which does not contribute to the current
+    data = ctsys.fvmsys.physics.data
+    ineutral = [iicc.ionicCarrier for iicc in data.ionicCarrierList if iszero(data.params.chargeNumbers[iicc.ionicCarrier])]
+
     current = 0.0
     # no displacement as we have steady state, this way last one is taken out as it corresponds to electric potential
-    for ii in 1:(length(IEdge) - 1)
+    for ii in setdiff(1:(length(IEdge) - 1), ineutral)
         current = current + IEdge[ii]
     end
 
@@ -2092,7 +2156,10 @@ function integrated_density(ctsys; sol, icc, ireg)
     saveType = deepcopy(ctsys.data.modelType)
     ctsys.data.modelType = Transient
 
-    integral = ctsys.data.params.chargeNumbers[icc] * ChargeTransport.integrate(ctsys, storage!, sol)[icc, ireg] / ctsys.data.constants.q
+    # undo the scaling of the continuity equation in storage! (q z for charged, 1 for neutral carriers)
+    z = ctsys.data.params.chargeNumbers[icc]
+    c = iszero(z) ? 1.0 : z * ctsys.data.constants.q
+    integral = ChargeTransport.integrate(ctsys, storage!, sol)[icc, ireg] / c
 
     ctsys.data.modelType = saveType
 

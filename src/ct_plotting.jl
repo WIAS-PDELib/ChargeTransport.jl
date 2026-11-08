@@ -268,13 +268,15 @@ function plot_energies!(visualizer, ctsys, solution, title, label_energy; plotGr
                 Ecc = get_BEE(icc, ireg, ctsys)
                 solpsi = view(solution[data.index_psi, :], subg)
                 solcc = view(solution[icc, :], subg)
+                z = data.params.chargeNumbers[icc]
+                s = iszero(z) ? 1.0 : z # neutral species: η = (q φ + E) / (k_B T)
 
                 ## Note that this implies a 1D plot, for multidimensional plots, you may work with
                 ## GridVisualize.jl or write your own code.
                 scalarplot!(
                     visualizer,
                     subg,
-                    data.params.chargeNumbers[icc] .* (solpsi .- Ecc ./ q),
+                    z .* solpsi .- s .* Ecc ./ q,
                     label = label_is_plotted ? nothing : label_energy[1, icc],
                     legend = :cc,
                     markershape = marker,
@@ -286,7 +288,7 @@ function plot_energies!(visualizer, ctsys, solution, title, label_energy; plotGr
                 scalarplot!(
                     visualizer,
                     subg,
-                    data.params.chargeNumbers[icc] .* solcc,
+                    s .* solcc,
                     label = label_is_plotted ? nothing : label_energy[2, icc],
                     legend = :cc,
                     markershape = marker,
