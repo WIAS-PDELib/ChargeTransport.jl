@@ -92,7 +92,7 @@ export zeroVoltage
 export BeerLambert
 export storage!
 export reaction!, SRHRecombination!, RadiativeRecombination!, SRRecombination!, Photogeneration!
-export poisson_flux!, poisson_reaction!, poisson_breaction!
+export poisson_flux!, poisson_reaction!, poisson_reaction_embed!, poisson_breaction!
 ##################################################################
 
 include("ct_system.jl")

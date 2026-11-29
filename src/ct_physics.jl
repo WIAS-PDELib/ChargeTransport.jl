@@ -658,7 +658,7 @@ end
 """
 $(TYPEDSIGNATURES)
 Creates boundary conditions for gate contacts. A Robin boundary condition is applied to the electrostatic potential
-    
+
 ``\\varepsilon_\\mathrm{s} \\nabla \\psi \\cdot \\nu + \\frac{\\varepsilon_\\mathrm{ox}}{d_\\mathrm{ox}} (\\psi - U_G) = Q_{ss}``,
 
 where ``\\varepsilon_\\mathrm{ox}`` denotes the absolute dielectric permittivity of the oxide and ``d_\\mathrm{ox}`` the thickness of the oxide.
@@ -937,7 +937,8 @@ end
 
 # Used for poissonOnly = true, ipsi = 1 in that case
 # φ = 0 in equilibrium, u[1] = ψ (index_psi would be 3 in the full system)
-function poisson_reaction!(f, u, node, data)
+# Shared core of poisson_reaction! and poisson_reaction_embed!, the space charge is multiplied by scale.
+function _poisson_reaction!(f, u, node, data, scale)
     (; k_B, q) = data.constants
     params = data.params
     T = params.temperature
@@ -990,9 +991,16 @@ function poisson_reaction!(f, u, node, data)
     end
 
     f[1] = f[1] - data.paramsnodal.doping[node.index]
-    f[1] = -q * f[1]
+    f[1] = -q * scale * f[1]
     return
 end
+
+# direct solve: full space charge
+poisson_reaction!(f, u, node, data) = _poisson_reaction!(f, u, node, data, 1.0)
+
+# embedding (homotopy): space charge scaled with the VoronoiFVM embedding parameter p ∈ [0, 1].
+# # embedparam(node) = current p in solve(...; embed = [0.0, 1.0]), otherwise 0.0
+poisson_reaction_embed!(f, u, node, data) = _poisson_reaction!(f, u, node, data, VoronoiFVM.embedparam(node))
 
 """
 $(TYPEDSIGNATURES)

@@ -1688,16 +1688,20 @@ end
 $(TYPEDSIGNATURES)
 
 System constructor for the poisson system. This system is used within the alternative base implementation of equilibrium_solve, where poissonOnly = true.
+If `embedding = true`, the space charge is scaled with the VoronoiFVM embedding parameter and the
+system has to be solved with `embed = [0.0, 1.0]`, see `poisson_reaction_embed!`.
 
 """
-function poisson_system(ctsys; kwargs...)
+function poisson_system(ctsys; embedding = false, kwargs...)
 
     grid = ctsys.fvmsys.grid
     data = ctsys.fvmsys.physics.data
 
+    reaction = embedding ? poisson_reaction_embed! : poisson_reaction!
+
     sys = VoronoiFVM.System(
         grid;
-        flux = poisson_flux!, reaction = poisson_reaction!, breaction = poisson_breaction!,
+        flux = poisson_flux!, reaction = reaction, breaction = poisson_breaction!,
         data = data,
         species = [1],
         kwargs...
@@ -1893,6 +1897,38 @@ end
 """
 $(TYPEDSIGNATURES)
 
+If Newton does not converge from ψ0 directly, solve the Poisson-only system via VoronoiFVM embedding (homotopy):
+the space charge is scaled with p ∈ [0, 1], p = 0: linear Poisson, p = 1: full problem.
+Same idea as the λ1 loop for the full system, but with adaptive step size control. Returns the solution at p = 1.
+
+"""
+function _poisson_solve_embedded(ctsys, psi0Vector, control)
+
+    eqsys = poisson_system(ctsys; embedding = true)
+    inival = VoronoiFVM.unknowns(eqsys)
+    inival[1, :] .= psi0Vector
+
+    embed_control = deepcopy(control) # original control unchanged for full system solves
+    embed_control.handle_exceptions = true # failed Newton solve -> smaller step in p
+    embed_control.Δp = 0.01     # initial step in p, small enough to avoid failed first steps (e.g. Ex103)
+    embed_control.Δp_grow = 10.0 # step growth after successful steps: 0.01, 0.11, 1 (if Δu_opt does not limit)
+    embed_control.Δp_min = 1.0e-6
+    embed_control.damp_initial = 1.0
+    embed_control.Δu_opt = 0.5  # max. desired change of ψ (V) per step in p
+
+    tsol = VoronoiFVM.solve(eqsys; inival, control = embed_control, embed = [0.0, 1.0])
+
+    # with handle_exceptions = true, the embedding may return before reaching p = 1
+    if !(tsol.t[end] ≈ 1.0)
+        error("poissonOnly = true: embedding stopped at p = $(tsol.t[end]) < 1. Use poissonOnly = false or adjust Newton control parameters.")
+    end
+
+    return tsol.u[end]
+end
+
+"""
+$(TYPEDSIGNATURES)
+
 Alternative base implementation of equilibrium_solve: poissonOnly = true.
 Also used for each energy evaluation if vacancyEnergyCalculation = true.
 
@@ -1938,25 +1974,26 @@ function _equilibrium_solve_poisson!(ctsys::System; control = control, verbose =
         params.bψEQ[bfaceregions[ibface]] = psi0Vector[bnode[1, ibface]]
     end
 
-    # we use a smaller system with N unknowns for the equilibrium solution
-    eqsys = poisson_system(ctsys)
+    # we use a smaller system with N unknowns for the equilibrium solution.
+    # without ionic carriers: direct solve, with embedding as fallback.
+    # with ionic carriers: embedding right away, since the high ionic charge
+    # typically lets the direct Newton iteration oscillate (e.g. Ex103).
+    if isempty(data.ionicCarrierList)
+        eqsys = poisson_system(ctsys)
+        inival = VoronoiFVM.unknowns(eqsys)
+        inival[1, :] .= psi0Vector
 
-    inival = VoronoiFVM.unknowns(eqsys)
-    inival[1, :] .= psi0Vector
-
-    # solution for the small system
-    eqsol = try
-        VoronoiFVM.solve(eqsys; inival, control)
-    catch err
-        # only retry if the Newton iteration itself failed
-        if !(err isa Union{VoronoiFVM.AssemblyError, VoronoiFVM.ConvergenceError})
-            rethrow() # throw error, if not from Newton iteration
+        eqsol = try
+            VoronoiFVM.solve(eqsys; inival, control)
+        catch err
+            # only retry if the Newton iteration itself failed
+            if !(err isa Union{VoronoiFVM.AssemblyError, VoronoiFVM.ConvergenceError})
+                rethrow()
+            end
+            _poisson_solve_embedded(ctsys, psi0Vector, control)
         end
-
-        # retry with more damping, e.g. needed for some examples with ionic vacancies
-        damped_control = deepcopy(control)    # original control unchanged for full system solves
-        damped_control.damp_initial = min(control.damp_initial, 0.01)
-        VoronoiFVM.solve(eqsys; inival, control = damped_control)
+    else
+        eqsol = _poisson_solve_embedded(ctsys, psi0Vector, control)
     end
 
     # extend the solution to the full 3N system

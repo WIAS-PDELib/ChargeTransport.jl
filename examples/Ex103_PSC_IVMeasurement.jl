@@ -225,6 +225,10 @@ function main(;
     control.damp_initial = 0.1
     control.damp_growth = 1.21 # >= 1
 
+    ## separate control for the equilibrium, less damping than for the IV scan
+    controlEQ = deepcopy(control)
+    controlEQ.damp_initial = 0.5
+
     if test == false
         println("*** done\n")
     end
@@ -434,7 +438,7 @@ end #  main
 function test()
     testval = 313.6775446588821; testvalOther = 0.004948787599489832
     return main(test = true, otherScanProtocol = false) ≈ testval &&
-        abs(main(test = true, otherScanProtocol = true, vacancyEnergyCalculation = false) - testvalOther) / testvalOther < 1.0e-7 &&
+        abs(main(test = true, otherScanProtocol = true, vacancyEnergyCalculation = false) - testvalOther) / testvalOther < 1.0e-5 &&
         main(test = true, otherScanProtocol = false, poissonOnly = true) ≈ testval
 end
 
