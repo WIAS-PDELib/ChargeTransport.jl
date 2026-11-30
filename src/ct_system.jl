@@ -1877,11 +1877,6 @@ function equilibrium_solve!(
             end
         end
 
-        paramsnodal = data.paramsnodal
-        if !iszero(paramsnodal.doping) || !iszero(paramsnodal.densityOfStates) || !iszero(paramsnodal.bandEdgeEnergy)
-            @warn "poissonOnly = true: the electroneutral initial guess and Dirichlet values ignore nodal parameters (doping, density of states, band-edge energies)."
-        end
-
         # without energy calculation, one Poisson-only solve is enough
         if !vacancyEnergyCalculation
             return _equilibrium_solve_poisson!(ctsys; control = control, verbose = verbose, psi0Values = psi0Values)
@@ -1945,27 +1940,36 @@ function _equilibrium_solve_poisson!(ctsys::System; control = control, verbose =
     ipsi = data.index_psi
     (; k_B, q) = data.constants
 
-    if isnothing(psi0Values)
-        psi0Values = electroNeutralSolutionBisection(ctsys)
-    end
-
     # we set zero voltage for each charge carrier at all outer boundaries
     for ibreg in grid[BFaceRegions]
         set_contact!(ctsys, ibreg, Δu = 0.0)
     end
 
-    # doping per region
-    dopingAbs = zeros(num_cellregions(grid))
-    for ireg in 1:num_cellregions(grid)
-        dopingAbs[ireg] = abs(params.doping[iphin, ireg] - params.doping[iphip, ireg])
-    end
+    # check whether nodal parameters are given
+    nodalParams = !iszero(paramsnodal.doping) || !iszero(paramsnodal.densityOfStates) || !iszero(paramsnodal.bandEdgeEnergy)
 
-    # electroneutral solution per node -> initial value
-    cellnodes, cellregions = grid[CellNodes], grid[CellRegions]
-    psi0Vector = zeros(num_nodes(grid)) # size of \psi0
-    for ireg in sortperm(dopingAbs) # ascending: the strongest doping is written last
-        nodes = unique(cellnodes[:, cellregions .== ireg]) # no duplicates
-        psi0Vector[nodes] .= psi0Values[ireg]
+    if nodalParams && isnothing(psi0Values)
+        # nodal parameters: electroneutral solution per node
+        psi0Vector = electroNeutralSolutionBisection(ctsys; nodal = true)
+    else
+        # no nodal parameters: electroneutral solution per region
+        if isnothing(psi0Values)
+            psi0Values = electroNeutralSolutionBisection(ctsys)
+        end
+
+        # doping per region
+        dopingAbs = zeros(num_cellregions(grid))
+        for ireg in 1:num_cellregions(grid)
+            dopingAbs[ireg] = abs(params.doping[iphin, ireg] - params.doping[iphip, ireg])
+        end
+
+        # extend electroneutral solution per region -> one value per node
+        cellnodes, cellregions = grid[CellNodes], grid[CellRegions]
+        psi0Vector = zeros(num_nodes(grid)) # size of \psi0
+        for ireg in sortperm(dopingAbs) # ascending: the strongest doping is written last
+            nodes = unique(cellnodes[:, cellregions .== ireg]) # no duplicates
+            psi0Vector[nodes] .= psi0Values[ireg]
+        end
     end
 
     # store psi0 for all boundary faces in params.bψEQ (read by poisson_breaction! for OhmicContact)
@@ -2608,39 +2612,65 @@ end
 
 $(TYPEDSIGNATURES)
 
-Compute the electro-neutral solution ``\\psi_0`` for electrons and holes with a bisection approach.
-In each cell region, the root of [`rhs_poisson_region`](@ref) (space charge density as a function of ``\\psi``)
-is determined by bisection on the interval ``[-2E_c^{\\max}/q, \\, 2E_c^{\\max}/q]``.
+Compute the electro-neutral solution ``\\psi_0`` with a bisection approach.
+For each cell region, the root of [`rhs_poisson_equilibrium`](@ref) (space charge density as a function of ``\\psi``)
+is determined by bisection. The interval starts at ``[E_{\\min}/q - 10 \\, U_T, \\, E_{\\max}/q + 10 \\, U_T]``, where ``E_{\\min}``, ``E_{\\max}``
+are the smallest and largest band-edge energies in the region, and is widened until it encloses a sign change.
 In contrast to [`electroNeutralSolution`](@ref), which uses an analytic expression, this works for
-arbitrary statistics functions `data.F`. Currently only electrons and holes are considered; ionic and trap carriers are not yet included.
+arbitrary statistics functions `data.F` and also includes ionic and trap carriers in the regions where they are defined.
 
-Returns a vector with one value per region.
+Returns a vector with one value per region. If `nodal = true`, the root is computed in each node instead
+(including nodal doping, density of states and band-edge energies) and a vector with one value per node is returned.
 """
-function electroNeutralSolutionBisection(ctsys)
+function electroNeutralSolutionBisection(ctsys; nodal::Bool = false)
 
     grid = ctsys.fvmsys.grid
     data = ctsys.fvmsys.physics.data
     (; k_B, q) = data.constants
     params = data.params
+    paramsnodal = data.paramsnodal
     UT = k_B * params.temperature / q
 
-    psi0Values = zeros(num_cellregions(grid))
-
-    for ireg in 1:num_cellregions(grid)
-        f = ψ -> rhs_poisson_region(ctsys, ireg, ψ)
-        Emin, Emax = extrema(view(params.bandEdgeEnergy, :, ireg)) ./ q
-
+    # root of f by bisection, interval around the band edges [Emin, Emax]
+    function bisection(f, Emin, Emax)
         # widen the interval until it encloses a sign change
         Δ = 10 * UT
         for _ in 1:20
             f(Emin - Δ) * f(Emax + Δ) <= 0 && break
             Δ *= 2
         end
-
-        psi0Values[ireg] = find_zero(f, (Emin - Δ, Emax + Δ), Roots.Bisection())
+        return find_zero(f, (Emin - Δ, Emax + Δ), Roots.Bisection())
     end
 
-    return psi0Values
+    # nodal = false: one value per region (default implementation)
+    if !nodal
+        psi0Values = zeros(num_cellregions(grid))
+
+        for ireg in 1:num_cellregions(grid)
+            f = ψ -> rhs_poisson_equilibrium(ctsys, ireg, ψ)
+            Emin, Emax = extrema(view(params.bandEdgeEnergy, :, ireg)) ./ q
+
+            psi0Values[ireg] = bisection(f, Emin, Emax)
+        end
+
+        return psi0Values
+    end
+
+    # nodal = true: one value per node
+    cellnodes, cellregions = grid[CellNodes], grid[CellRegions]
+    psi0Vector = zeros(num_nodes(grid))
+
+    for ireg in 1:num_cellregions(grid)
+        nodes = unique(cellnodes[:, cellregions .== ireg]) # interface nodes: the last region wins
+        for inode in nodes
+            f = ψ -> rhs_poisson_equilibrium(ctsys, ireg, ψ; inode = inode)
+            Emin, Emax = extrema(view(params.bandEdgeEnergy, :, ireg) .+ view(paramsnodal.bandEdgeEnergy, :, inode)) ./ q
+
+            psi0Vector[inode] = bisection(f, Emin, Emax)
+        end
+    end
+
+    return psi0Vector
 
 end
 
@@ -2652,21 +2682,29 @@ Right-hand side of the Poisson equation, i.e. the space charge density, in the c
 as a function of the electrostatic potential `ψ` under **equilibrium conditions**, i.e. for vanishing
 quasi Fermi potentials ``\\varphi_\\alpha = 0``:
 ```math
--q \\sum_\\alpha z_\\alpha \\Big( N_\\alpha \\, \\mathcal{F}_\\alpha(\\eta_\\alpha) - C_\\alpha \\Big),
+-q \\Big( \\sum_\\alpha z_\\alpha \\big( N_\\alpha \\, \\mathcal{F}_\\alpha(\\eta_\\alpha) - C_\\alpha \\big) - C \\Big),
 \\qquad \\eta_\\alpha = \\frac{z_\\alpha}{k_B T} (E_\\alpha - q \\psi).
 ```
 The sum runs over electrons and holes and over the ionic and trap carriers present in region `ireg`.
 The statistics functions ``\\mathcal{F}_\\alpha`` are taken from `data.F`.
-The root of this function in ``\\psi`` is the electro-neutral potential of the region, which is
-used in [`electroNeutralSolutionBisection`](@ref) and for the Dirichlet values of the equilibrium
-Poisson problem.
+
+If a node `inode` is given, ``N_\\alpha`` and ``E_\\alpha`` include the nodal density of states and band-edge
+energies, and ``C`` is the nodal doping (same as in `_poisson_reaction!`). Otherwise ``C = 0`` and only region values are used.
+The root of this function in ``\\psi`` is the electro-neutral potential of the region (or node), which is
+used in [`electroNeutralSolutionBisection`](@ref) and for the Dirichlet values of the equilibrium Poisson problem.
 """
-function rhs_poisson_region(ctsys, ireg, ψ)
+function rhs_poisson_equilibrium(ctsys, ireg, ψ; inode = nothing)
 
     data = ctsys.fvmsys.physics.data
     (; k_B, q) = data.constants
     params = data.params
+    paramsnodal = data.paramsnodal
     T = params.temperature
+
+    # band-edge energy and density of states: region value (+ nodal value, if a node is given),
+    # same as get_BEE!/get_DOS! in _poisson_reaction!
+    Ecc(icc) = isnothing(inode) ? params.bandEdgeEnergy[icc, ireg] : params.bandEdgeEnergy[icc, ireg] + paramsnodal.bandEdgeEnergy[icc, inode]
+    Ncc(icc) = isnothing(inode) ? params.densityOfStates[icc, ireg] : params.densityOfStates[icc, ireg] + paramsnodal.densityOfStates[icc, inode]
 
     # initialize rhs
     rhs = 0.0 # will be a function of ψ
@@ -2674,10 +2712,10 @@ function rhs_poisson_region(ctsys, ireg, ψ)
     # electrons and holes
     for icc in data.electricCarrierList
         icc = data.chargeCarrierList[icc]
-        eta = params.chargeNumbers[icc] / (k_B * T) * (params.bandEdgeEnergy[icc, ireg] - q * ψ)  # compute eta without quasi Fermi potentials
+        eta = params.chargeNumbers[icc] / (k_B * T) * (Ecc(icc) - q * ψ)  # compute eta without quasi Fermi potentials
 
         rhs = rhs - params.chargeNumbers[icc] * params.doping[icc, ireg]  # subtract doping
-        rhs = rhs + params.chargeNumbers[icc] * params.densityOfStates[icc, ireg] * data.F[icc](eta)  # add charge carrier
+        rhs = rhs + params.chargeNumbers[icc] * Ncc(icc) * data.F[icc](eta)  # add charge carrier
     end
 
     # if ionic carriers are present
@@ -2687,10 +2725,10 @@ function rhs_poisson_region(ctsys, ireg, ψ)
             icc = iicc.ionicCarrier           # species number chosen by user
             icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
 
-            eta = params.chargeNumbers[icc] / (k_B * T) * (params.bandEdgeEnergy[icc, ireg] - q * ψ)  # compute eta without quasi Fermi potentials
+            eta = params.chargeNumbers[icc] / (k_B * T) * (Ecc(icc) - q * ψ)  # compute eta without quasi Fermi potentials
 
             rhs = rhs - params.chargeNumbers[icc] * params.doping[icc, ireg]  # subtract doping
-            rhs = rhs + params.chargeNumbers[icc] * params.densityOfStates[icc, ireg] * data.F[icc](eta)  # add charge carrier
+            rhs = rhs + params.chargeNumbers[icc] * Ncc(icc) * data.F[icc](eta)  # add charge carrier
         end
     end
 
@@ -2701,11 +2739,16 @@ function rhs_poisson_region(ctsys, ireg, ψ)
             icc = iicc.trapCarrier            # species number chosen by user
             icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
 
-            eta = params.chargeNumbers[icc] / (k_B * T) * (params.bandEdgeEnergy[icc, ireg] - q * ψ)  # compute eta without quasi Fermi potentials
+            eta = params.chargeNumbers[icc] / (k_B * T) * (Ecc(icc) - q * ψ)  # compute eta without quasi Fermi potentials
 
             rhs = rhs - params.chargeNumbers[icc] * params.doping[icc, ireg]  # subtract doping
-            rhs = rhs + params.chargeNumbers[icc] * params.densityOfStates[icc, ireg] * data.F[icc](eta)  # add charge carrier
+            rhs = rhs + params.chargeNumbers[icc] * Ncc(icc) * data.F[icc](eta)  # add charge carrier
         end
+    end
+
+    # add nodal doping
+    if !isnothing(inode)
+        rhs = rhs - paramsnodal.doping[inode]
     end
 
     # multiply everything with elementary charge
