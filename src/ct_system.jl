@@ -1864,7 +1864,7 @@ function equilibrium_solve!(
         ctsys::System; inival = VoronoiFVM.unknowns(ctsys.fvmsys, inival = 0.0),
         control = VoronoiFVM.NewtonControl(), nonlinear_steps = 20.0,
         vacancyEnergyCalculation::Bool = false,
-        poissonOnly::Bool = false, psi0Values = nothing,
+        poissonOnly::Bool = false, psi0Vector = nothing,
         verbose::Bool = false, maxiter::Int64 = 15, energyDigits::Int64 = 4, ionDensityTol::Float64 = 0.0, verboseEnergy = false
     ) # last ones are extended-only keywords for vacancyEnergyCalculation = true
 
@@ -1879,13 +1879,13 @@ function equilibrium_solve!(
 
         # without energy calculation, one Poisson-only solve is enough
         if !vacancyEnergyCalculation
-            return _equilibrium_solve_poisson!(ctsys; control = control, verbose = verbose, psi0Values = psi0Values)
+            return _equilibrium_solve_poisson!(ctsys; control, psi0Vector)
         end
     end
 
     # by default vacancyEnergyCalculation is false
     # argument poissonOnly is provided, so that it can be used for vacancyEnergyCalculation = true
-    return _equilibrium_solve!(Val(vacancyEnergyCalculation), ctsys; inival = inival, control = control, nonlinear_steps = nonlinear_steps, verbose = verbose, maxiter = maxiter, energyDigits = energyDigits, ionDensityTol = ionDensityTol, verboseEnergy = verboseEnergy, poissonOnly = poissonOnly)
+    return _equilibrium_solve!(Val(vacancyEnergyCalculation), ctsys; inival, control, nonlinear_steps, verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, poissonOnly)
 
 end
 
@@ -1928,15 +1928,13 @@ Alternative base implementation of equilibrium_solve: poissonOnly = true.
 Also used for each energy evaluation if vacancyEnergyCalculation = true.
 
 """
-function _equilibrium_solve_poisson!(ctsys::System; control = control, verbose = verbose, psi0Values = nothing)
+function _equilibrium_solve_poisson!(ctsys::System; control, psi0Vector = nothing)
 
     grid = ctsys.fvmsys.grid
     data = ctsys.fvmsys.physics.data
     params = ctsys.fvmsys.physics.data.params
     paramsnodal = ctsys.fvmsys.physics.data.paramsnodal
     bnode = grid[BFaceNodes]
-    iphin = data.bulkRecombination.iphin # integer index of φ_n
-    iphip = data.bulkRecombination.iphip # integer index of φ_p
     ipsi = data.index_psi
     (; k_B, q) = data.constants
 
@@ -1948,27 +1946,13 @@ function _equilibrium_solve_poisson!(ctsys::System; control = control, verbose =
     # check whether nodal parameters are given
     nodalParams = !iszero(paramsnodal.doping) || !iszero(paramsnodal.densityOfStates) || !iszero(paramsnodal.bandEdgeEnergy)
 
-    if nodalParams && isnothing(psi0Values)
+    if nodalParams && isnothing(psi0Vector)
         # nodal parameters: electroneutral solution per node
         psi0Vector = electroNeutralSolutionBisection(ctsys; nodal = true)
     else
         # no nodal parameters: electroneutral solution per region
-        if isnothing(psi0Values)
-            psi0Values = electroNeutralSolutionBisection(ctsys)
-        end
-
-        # doping per region
-        dopingAbs = zeros(num_cellregions(grid))
-        for ireg in 1:num_cellregions(grid)
-            dopingAbs[ireg] = abs(params.doping[iphin, ireg] - params.doping[iphip, ireg])
-        end
-
-        # extend electroneutral solution per region -> one value per node
-        cellnodes, cellregions = grid[CellNodes], grid[CellRegions]
-        psi0Vector = zeros(num_nodes(grid)) # size of \psi0
-        for ireg in sortperm(dopingAbs) # ascending: the strongest doping is written last
-            nodes = unique(cellnodes[:, cellregions .== ireg]) # no duplicates
-            psi0Vector[nodes] .= psi0Values[ireg]
+        if isnothing(psi0Vector)
+            psi0Vector = electroNeutralSolutionBisection(ctsys)
         end
     end
 
@@ -2105,7 +2089,7 @@ Base implementation of equilibrium_solve: vacancyEnergyCalculation = false
 """
 function _equilibrium_solve!(
         ::Val{false}, ctsys::System; inival, control, nonlinear_steps,
-        verbose = verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, poissonOnly = false
+        verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, poissonOnly = false
     )
 
     ctsys.fvmsys.physics.data.calculationType = InEquilibrium
@@ -2269,11 +2253,10 @@ function _equilibrium_solve!(
 
     # base equilibrium solve, used for each energy evaluation
     base_solve() = poissonOnly ?
-        _equilibrium_solve_poisson!(ctsys; control = control, verbose = verbose) :
+        _equilibrium_solve_poisson!(ctsys; control) :
         _equilibrium_solve!(
-            Val(false), ctsys; inival = inival, control = control,
-            nonlinear_steps = nonlinear_steps, verbose = verbose,
-            maxiter = maxiter, energyDigits = energyDigits, ionDensityTol = ionDensityTol, verboseEnergy = verboseEnergy
+            Val(false), ctsys; inival, control, nonlinear_steps, verbose,
+            maxiter, energyDigits, ionDensityTol, verboseEnergy
         )
 
     # if no ionic carriers defined -> return equilibrium solution
@@ -2629,7 +2612,10 @@ function electroNeutralSolutionBisection(ctsys; nodal::Bool = false)
     (; k_B, q) = data.constants
     params = data.params
     paramsnodal = data.paramsnodal
+
     UT = k_B * params.temperature / q
+    iphin = data.bulkRecombination.iphin # integer index of φ_n
+    iphip = data.bulkRecombination.iphip # integer index of φ_p
 
     # root of f by bisection, interval around the band edges [Emin, Emax]
     function bisection(f, Emin, Emax)
@@ -2653,7 +2639,21 @@ function electroNeutralSolutionBisection(ctsys; nodal::Bool = false)
             psi0Values[ireg] = bisection(f, Emin, Emax)
         end
 
-        return psi0Values
+        # doping per region
+        dopingAbs = zeros(num_cellregions(grid))
+        for ireg in 1:num_cellregions(grid)
+            dopingAbs[ireg] = abs(params.doping[iphin, ireg] - params.doping[iphip, ireg])
+        end
+
+        # extend electroneutral solution per region -> one value per node
+        cellnodes, cellregions = grid[CellNodes], grid[CellRegions]
+        psi0Vector = zeros(num_nodes(grid)) # size of \psi0
+        for ireg in sortperm(dopingAbs) # ascending: the strongest doping is written last
+            nodes = unique(cellnodes[:, cellregions .== ireg]) # no duplicates
+            psi0Vector[nodes] .= psi0Values[ireg]
+        end
+
+        return psi0Vector
     end
 
     # nodal = true: one value per node
