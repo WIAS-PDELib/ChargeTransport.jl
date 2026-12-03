@@ -24,6 +24,7 @@ function main(;
         parameter_set = Params_PSC_TiO2_MAPI_spiro, # choose the parameter set
         otherScanProtocol = false,                  # you can choose between two scan protocols
         vacancyEnergyCalculation = true,            # assume the vacancy energy level is either given or not
+        poissonOnly = false
     )
 
     @local_unitfactors μm cm s ns V K ps Hz
@@ -224,6 +225,10 @@ function main(;
     control.damp_initial = 0.1
     control.damp_growth = 1.21 # >= 1
 
+    ## separate control for the equilibrium, less damping than for the IV scan
+    controlEQ = deepcopy(control)
+    controlEQ.damp_initial = 0.5
+
     if test == false
         println("*** done\n")
     end
@@ -236,7 +241,7 @@ function main(;
     ## calculate equilibrium solution and as initial guess
     ## energyDigits sets the resolution of the ionic energies (3: 1 meV, default 4: 0.1 meV).
     ## We use 3 here to stay consistent with previous versions; check the density error with verboseEnergy = true.
-    solution = equilibrium_solve!(ctsys, control = control, vacancyEnergyCalculation = vacancyEnergyCalculation, energyDigits = 3)
+    solution = equilibrium_solve!(ctsys; control, vacancyEnergyCalculation, energyDigits = 3, poissonOnly)
     inival = solution
 
     if Plotter !== nothing
@@ -264,7 +269,7 @@ function main(;
     end
 
     ## calculation of solution
-    sol = ChargeTransport.solve(ctsys, inival = inival, times = (0.0, tend), control = control)
+    sol = ChargeTransport.solve(ctsys; inival, times = (0.0, tend), control)
 
     tvalues = sol.t
     number_tsteps = length(tvalues)
@@ -423,16 +428,22 @@ function main(;
     end
 
     if otherScanProtocol
-        return IV[1]
+        ## solution at the last time step (I-V solution is too sensitive to the time step size)
+        return sum(filter(!isnan, solution)) / length(solution)
     else
-        return sum(IV)
+        return sum(IV .* diff(tvalues)) # sum (I * \Delta t)
     end
 
 end #  main
 
 function test()
-    testval = 313.6775446588821; testvalOther = 0.004948787599489832
-    return main(test = true, otherScanProtocol = false) ≈ testval && abs(main(test = true, otherScanProtocol = true, vacancyEnergyCalculation = false) - testvalOther) / testvalOther < 1.0e-7
+    testval = 6.5769997651880185; testvalOther = -1.1219156372229695
+    val = main(test = true, otherScanProtocol = false)
+    valOther = main(test = true, otherScanProtocol = true, vacancyEnergyCalculation = false)
+    valPoissonOnly = main(test = true, otherScanProtocol = false, poissonOnly = true)
+    return val ≈ testval &&
+        valOther ≈ testvalOther &&
+        valPoissonOnly ≈ testval
 end
 
 if test == false

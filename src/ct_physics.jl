@@ -278,6 +278,77 @@ zeroVoltage(t) = 0.0
 
 ##########################################################
 ##########################################################
+#---------------------------------------------------------------------------------------
+# Boundary conditions for the Poisson-only equilibrium system (poissonOnly = true).
+# The system has only one species, u[1] = ψ, and assumes φ = 0 for all carriers.
+# Each method imposes the same condition on ψ as the corresponding breaction! in
+# equilibrium; conditions on the quasi Fermi potentials are dropped, since they are
+# satisfied automatically for φ = 0.
+#---------------------------------------------------------------------------------------#---------------------------------------------------------------------------------------
+poisson_breaction!(f, u, bnode, data) = poisson_breaction!(f, u, bnode, data, data.boundaryType[bnode.region])
+
+# Dirichlet: ψ = ψ0 from electroneutrality (params.bψEQ)
+function poisson_breaction!(f, u, bnode, data, ::Type{OhmicContact})
+    ipsi = 1
+    boundary_dirichlet!(f, u, bnode, species = ipsi, region = bnode.region, value = data.params.bψEQ[bnode.region])
+    return
+end
+
+# Dirichlet: ψ = (E_c - φ_S)/q (U = 0 in equilibrium)
+function poisson_breaction!(f, u, bnode, data, ::Type{SchottkyContact})
+    ipsi = 1
+    params = data.params
+    iphin = data.bulkRecombination.iphin
+    Ec = params.bBandEdgeEnergy[iphin, bnode.region]
+
+    boundary_dirichlet!(f, u, bnode, species = ipsi, region = bnode.region, value = (- (params.SchottkyBarrier[bnode.region] - Ec) / data.constants.q))
+    return
+end
+
+# same ψ condition as SchottkyContact, differs only in φ (= 0 in equilibrium)
+poisson_breaction!(f, u, bnode, data, ::Type{MixedOhmicSchottkyContact}) = poisson_breaction!(f, u, bnode, data, SchottkyContact)
+
+# same conditions as breaction!(…, SchottkyBarrierLowering) with U = 0 (equilibrium)
+# ψ = 1, ψStandard = 2, ψGrad = 3 (boundary species, set in the generic operator)
+function poisson_breaction!(f, u, bnode, data, ::Type{SchottkyBarrierLowering})
+
+    ipsi = 1
+    ipsiStandard = 2
+    ipsiGrad = 3
+
+    params = data.params
+    q = data.constants.q
+    iphin = data.bulkRecombination.iphin
+    Ec = params.bBandEdgeEnergy[iphin, bnode.region]
+
+    if u[ipsiGrad] < 0
+        PsiS = sqrt(- q / (4 * pi * params.dielectricConstantImageForce[bnode.cellregions[1]]) * u[ipsiGrad])
+    else
+        PsiS = 0.0
+    end
+
+    f[ipsi] = 1 / tiny_penalty_value * (u[ipsiStandard] + (params.SchottkyBarrier[bnode.region] - Ec) / q)
+    f[ipsiStandard] = 1 / tiny_penalty_value * (u[ipsi] + (params.SchottkyBarrier[bnode.region] - Ec) / q - PsiS)
+    return
+end
+
+# only acts on φ, off in equilibrium
+poisson_breaction!(f, u, bnode, data, ::Type{InterfaceRecombination}) = nothing
+
+# Robin: oxide capacitance and surface charge
+function poisson_breaction!(f, u, bnode, data, ::Type{GateContact})
+    ipsi = 1
+    params = data.params
+    f[ipsi] = (params.dielectricConstantOxideGate[bnode.region] / params.thicknessOxideGate[bnode.region]) *
+        (u[ipsi] - params.contactVoltage[bnode.region]) - params.surfaceChargeDensityGate[bnode.region]
+    return
+end
+
+# no condition on ψ: natural homogeneous Neumann
+poisson_breaction!(f, u, bnode, data, ::Type{InterfaceNone}) = nothing
+#---------------------------------------------------------------------------------------
+
+
 """
 $(TYPEDSIGNATURES)
 Master breaction! function. This is the function which enters VoronoiFVM and hands over
@@ -614,7 +685,7 @@ end
 """
 $(TYPEDSIGNATURES)
 Creates boundary conditions for gate contacts. A Robin boundary condition is applied to the electrostatic potential
-    
+
 ``\\varepsilon_\\mathrm{s} \\nabla \\psi \\cdot \\nu + \\frac{\\varepsilon_\\mathrm{ox}}{d_\\mathrm{ox}} (\\psi - U_G) = Q_{ss}``,
 
 where ``\\varepsilon_\\mathrm{ox}`` denotes the absolute dielectric permittivity of the oxide and ``d_\\mathrm{ox}`` the thickness of the oxide.
@@ -656,15 +727,19 @@ only working in one dimension!
 """
 function generic_operator!(f, u, fvmsys, data)
 
+    barrierLoweringInfo = fvmsys.physics.data.barrierLoweringInfo
+
+    return _barrierLoweringGradient!(f, u, fvmsys, barrierLoweringInfo.idx, barrierLoweringInfo.ipsiStandard, barrierLoweringInfo.ipsiGrad)
+
+end
+
+# core of generic_operator!, also used for poissonOnly = true with the indices of the reduced system
+function _barrierLoweringGradient!(f, u, fvmsys, idx, ipsiStandard, ipsiGrad)
+
     f .= 0
 
     coord = fvmsys.grid[Coordinates]
     n = length(coord)
-    barrierLoweringInfo = fvmsys.physics.data.barrierLoweringInfo
-    ipsiStandard = barrierLoweringInfo.ipsiStandard
-    ipsiGrad = barrierLoweringInfo.ipsiGrad
-
-    idx = barrierLoweringInfo.idx
 
     f[idx[ipsiGrad, 1]] = u[idx[ipsiGrad, 1]] - (-1) * (u[idx[ipsiStandard, 2]] - u[idx[ipsiStandard, 1]]) / (coord[2] - coord[1])
     f[idx[ipsiGrad, n]] = u[idx[ipsiGrad, n]] - (u[idx[ipsiStandard, n]] - u[idx[ipsiStandard, n - 1]]) / (coord[n] - coord[n - 1])
@@ -891,6 +966,83 @@ function addGeneration!(f, u, node, data)
     return
 end
 
+# Used for poissonOnly = true, ipsi = 1 in that case
+# φ = 0 in equilibrium, u[1] = ψ (index_psi would be 3 in the full system)
+# Shared core of poisson_reaction! and poisson_reaction_embed!, the space charge is multiplied by scale.
+function _poisson_reaction!(f, u, node, data, scale)
+
+    ipsi = 1
+    ipsiStandard = 2
+
+    (; k_B, q) = data.constants
+    params = data.params
+    T = params.temperature
+
+    for icc in data.electricCarrierList
+        icc = data.chargeCarrierList[icc]
+        get_DOS!(icc, node, data) # density of states
+        get_BEE!(icc, node, data) # band edge energies
+
+        eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
+        ncc = data.tempDOS1[icc] * data.F[icc](eta)
+
+        f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
+        f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
+    end
+
+    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
+        # add ionic carriers only in defined regions (otherwise get NaN error)
+        if node.region ∈ iicc.regions
+            icc = iicc.ionicCarrier           # species number chosen by user
+            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
+
+            get_DOS!(icc, node, data) # density of states
+            get_BEE!(icc, node, data) # band edge energies
+
+            eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
+            ncc = data.tempDOS1[icc] * data.F[icc](eta)
+
+            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
+            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
+        end
+    end
+
+    for iicc in data.trapCarrierList
+        # add trap carriers only in defined regions (otherwise get NaN error)
+        if node.region ∈ iicc.regions
+
+            icc = iicc.trapCarrier           # species number chosen by user
+            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
+
+            get_DOS!(icc, node, data) # density of states
+            get_BEE!(icc, node, data) # band edge energies
+
+            eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
+            ncc = data.tempDOS1[icc] * data.F[icc](eta)
+
+            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
+            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
+        end
+    end
+
+    f[ipsi] = f[ipsi] - data.paramsnodal.doping[node.index]
+    f[ipsi] = -q * scale * f[ipsi]
+
+    # Schottky barrier lowering: ψStandard has the same space charge as ψ
+    if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn
+        f[ipsiStandard] = f[ipsi]
+    end
+
+    return
+end
+
+# direct solve: full space charge
+poisson_reaction!(f, u, node, data) = _poisson_reaction!(f, u, node, data, 1.0)
+
+# embedding (homotopy): space charge scaled with the VoronoiFVM embedding parameter p ∈ [0, 1].
+# # embedparam(node) = current p in solve(...; embed = [0.0, 1.0]), otherwise 0.0
+poisson_reaction_embed!(f, u, node, data) = _poisson_reaction!(f, u, node, data, VoronoiFVM.embedparam(node))
+
 """
 $(TYPEDSIGNATURES)
 Function which builds right-hand side of Poisson equation, i.e. which builds
@@ -926,6 +1078,7 @@ function RHSPoisson!(f, u, node, data, ipsi)
             f[ipsi] = f[ipsi] + data.params.chargeNumbers[icc] * ncc   # add charge carrier
         end
     end
+
     for iicc in data.trapCarrierList
         # add trap carriers only in defined regions (otherwise get NaN error)
         if node.region ∈ iicc.regions
@@ -1157,13 +1310,12 @@ which the user chose for each charge carrier. For the displacement flux we use a
 flux!(f, u, edge, data) = flux!(f, u, edge, data, data.calculationType)
 
 
-# Finite difference discretization of the displacement flux.
-function displacementFlux!(f, u, edge, data)
+# Finite difference discretization of the displacement flux for the potential with index ipsi.
+function _displacementFlux!(f, u, edge, data, ipsi)
 
     params = data.params
     paramsnodal = data.paramsnodal
 
-    ipsi = data.index_psi
     nodel = edge.node[2]   # left node
     nodek = edge.node[1]   # right node
     ireg = edge.region
@@ -1173,15 +1325,35 @@ function displacementFlux!(f, u, edge, data)
     dielConst = params.dielectricConstant[ireg] + (paramsnodal.dielectricConstant[nodel] + paramsnodal.dielectricConstant[nodek]) / 2
     f[ipsi] = - dielConst * dpsi
 
+    return
+end
+
+function displacementFlux!(f, u, edge, data, ipsi = data.index_psi)
+
+    _displacementFlux!(f, u, edge, data, ipsi)
+
     if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn # additional Poisson in case of Barrier Lowering
-        ipsiStandard = data.barrierLoweringInfo.ipsiStandard
-        f[ipsiStandard] = - dielConst * (u[ipsiStandard, 2] - u[ipsiStandard, 1])
+        _displacementFlux!(f, u, edge, data, data.barrierLoweringInfo.ipsiStandard)
     end
 
     return
 
 end
 
+# Used for poissonOnly = true: ipsi = 1, ipsiStandard = 2 (only with Schottky barrier lowering)
+function poisson_flux!(f, u, edge, data)
+
+    ipsi = 1
+    ipsiStandard = 2
+
+    _displacementFlux!(f, u, edge, data, ipsi)
+
+    if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn
+        _displacementFlux!(f, u, edge, data, ipsiStandard)
+    end
+
+    return
+end
 
 function flux!(f, u, edge, data, ::Type{InEquilibrium})
     ## discretization of the displacement flux (LHS of Poisson equation)
