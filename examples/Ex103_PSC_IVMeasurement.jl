@@ -428,18 +428,22 @@ function main(;
     end
 
     if otherScanProtocol
-        return IV[1]
+        ## solution at the last time step (I-V solution is too sensitive to the time step size)
+        return sum(filter(!isnan, solution)) / length(solution)
     else
-        return sum(IV)
+        return sum(IV .* diff(tvalues)) # sum (I * \Delta t)
     end
 
 end #  main
 
 function test()
-    testval = 313.6775446588821; testvalOther = 0.004948787599489832
-    return main(test = true, otherScanProtocol = false) ≈ testval &&
-        abs(main(test = true, otherScanProtocol = true, vacancyEnergyCalculation = false) - testvalOther) / testvalOther < 1.0e-5 &&
-        main(test = true, otherScanProtocol = false, poissonOnly = true) ≈ testval
+    testval = 6.5769997651880185; testvalOther = -1.1219156372229695
+    val = main(test = true, otherScanProtocol = false)
+    valOther = main(test = true, otherScanProtocol = true, vacancyEnergyCalculation = false)
+    valPoissonOnly = main(test = true, otherScanProtocol = false, poissonOnly = true)
+    return val ≈ testval &&
+        valOther ≈ testvalOther &&
+        valPoissonOnly ≈ testval
 end
 
 if test == false

@@ -1699,15 +1699,54 @@ function poisson_system(ctsys; embedding = false, kwargs...)
 
     reaction = embedding ? poisson_reaction_embed! : poisson_reaction!
 
+    if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOff
+        sys = VoronoiFVM.System(
+            grid;
+            flux = poisson_flux!, reaction = reaction, breaction = poisson_breaction!,
+            data = data,
+            species = [1], # ipsi = 1
+            kwargs...
+        )
+        return sys
+    end
+
+    # Schottky barrier lowering: ipsi = 1, ipsiStandard = 2, boundary species ipsiGrad = 3
+    ipsi = 1
+    ipsiStandard = 2
+    ipsiGrad = 3
+
+    # empty container for indices of the reduced system (barrierLoweringInfo.idx corresponds to full system)
+    idx = Ref{fieldtype(BarrierLoweringSpecies, :idx)}()
+    generic = (f, u, sys, data) -> _barrierLoweringGradient!(f, u, sys, idx[], ipsiStandard, ipsiGrad)
+
     sys = VoronoiFVM.System(
         grid;
         flux = poisson_flux!, reaction = reaction, breaction = poisson_breaction!,
+        generic = generic,
         data = data,
-        species = [1],
+        species = [ipsi, ipsiStandard],
         kwargs...
     )
+    VoronoiFVM.enable_boundary_species!(sys, ipsiGrad, data.barrierLoweringInfo.breg)
+    idx[] = unknown_indices(VoronoiFVM.unknowns(sys))
 
     return sys
+end
+
+# initial value of the poisson system: psi0 (also for ipsiStandard with Schottky barrier lowering, ipsiGrad = 0)
+function _poisson_inival(eqsys, psi0Vector, data)
+
+    ipsi = 1
+    ipsiStandard = 2
+
+    inival = VoronoiFVM.unknowns(eqsys)
+    inival[ipsi, :] .= psi0Vector
+
+    if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn
+        inival[ipsiStandard, :] .= psi0Vector
+    end
+
+    return inival
 end
 
 ###########################################################
@@ -1872,7 +1911,7 @@ function equilibrium_solve!(
         # check, if poissonOnly is applicable
         data = ctsys.fvmsys.physics.data
         for ibreg in eachindex(data.boundaryType)
-            if data.boundaryType[ibreg] ∉ (OhmicContact, SchottkyContact, MixedOhmicSchottkyContact, GateContact, InterfaceNone, InterfaceRecombination)
+            if data.boundaryType[ibreg] ∉ (OhmicContact, SchottkyContact, SchottkyBarrierLowering, MixedOhmicSchottkyContact, GateContact, InterfaceNone, InterfaceRecombination)
                 error("poissonOnly = true is not yet implemented for boundary type $(data.boundaryType[ibreg]). Use poissonOnly = false.")
             end
         end
@@ -1900,8 +1939,9 @@ Same idea as the λ1 loop for the full system, but with adaptive step size contr
 function _poisson_solve_embedded(ctsys, psi0Vector, control)
 
     eqsys = poisson_system(ctsys; embedding = true)
-    inival = VoronoiFVM.unknowns(eqsys)
-    inival[1, :] .= psi0Vector
+    inival = _poisson_inival(eqsys, psi0Vector, ctsys.fvmsys.physics.data)
+
+    ipsi = 1
 
     embed_control = deepcopy(control) # original control unchanged for full system solves
     embed_control.handle_exceptions = true # failed Newton solve -> smaller step in p
@@ -1910,6 +1950,10 @@ function _poisson_solve_embedded(ctsys, psi0Vector, control)
     embed_control.Δp_min = 1.0e-6
     embed_control.damp_initial = 1.0
     embed_control.Δu_opt = 0.5  # max. desired change of ψ (V) per step in p
+
+    # default in VoronoiFVM: delta = (system, u, v, t, Δt) -> norm(system, u - v, Inf) (all species)
+    # measure Δu only on ψ
+    embed_control.delta = (sys, u, v, t, Δt) -> VoronoiFVM.norm(u[ipsi, :] - v[ipsi, :], Inf)
 
     tsol = VoronoiFVM.solve(eqsys; inival, control = embed_control, embed = [0.0, 1.0])
 
@@ -1968,8 +2012,7 @@ function _equilibrium_solve_poisson!(ctsys::System; control, psi0Vector = nothin
     # typically lets the direct Newton iteration oscillate (e.g. Ex103).
     if isempty(data.ionicCarrierList)
         eqsys = poisson_system(ctsys)
-        inival = VoronoiFVM.unknowns(eqsys)
-        inival[1, :] .= psi0Vector
+        inival = _poisson_inival(eqsys, psi0Vector, data)
 
         eqsol = try
             VoronoiFVM.solve(eqsys; inival, control)
@@ -1987,6 +2030,16 @@ function _equilibrium_solve_poisson!(ctsys::System; control, psi0Vector = nothin
     # extend the solution to the full 3N system
     sol = VoronoiFVM.unknowns(ctsys.fvmsys, inival = 0.0)   # φn = φp = 0
     sol[ipsi, :] .= eqsol[1, :]
+
+    if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn
+        ipsiStandard = data.barrierLoweringInfo.ipsiStandard
+        ipsiGrad = data.barrierLoweringInfo.ipsiGrad
+        sol[ipsiStandard, :] .= eqsol[2, :] # reduced ipsiStandard solution
+        # ipsiGrad only lives on the two outer contacts (1D, see generic_operator!)
+        for inode in (1, num_nodes(grid))
+            sol[ipsiGrad, inode] = eqsol[3, inode] # reduced ipsiGrad solution
+        end
+    end
 
     for ibreg in grid[BFaceRegions]
         # here we assume that in multidimensions, we receive a constant value of the electric potential at the boundary

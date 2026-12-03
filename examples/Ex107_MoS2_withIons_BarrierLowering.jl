@@ -337,8 +337,8 @@ function main(; Plotter = nothing, verbose = false, test = false, barrierLowerin
 end #  main
 
 function test()
-    return main(test = true, barrierLowering = true) ≈ -1692.2303837883194 # &&
-    # main(test = true, barrierLowering = true, poissonOnly = true) ≈ -1692.2303837883194
+    return main(test = true, barrierLowering = true) ≈ -1692.2303837883194 &&
+        main(test = true, barrierLowering = true, poissonOnly = true) ≈ -1692.2303837883194
 end
 
 end # module
