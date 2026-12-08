@@ -84,7 +84,11 @@ export BarrierLoweringType
 export BarrierLoweringOn, BarrierLoweringOff
 ##################################################################
 
-include("ct_physics.jl")
+include("physics/density.jl")
+include("physics/boundary.jl")
+include("physics/reaction.jl")
+include("physics/flux.jl")
+include("physics/recombination.jl")
 
 export get_BEE, get_DOS, etaFunction, get_density
 export breaction!, bstorage!, reaction!, storage!, flux!
@@ -94,7 +98,11 @@ export storage!
 export reaction!, SRHRecombination!, RadiativeRecombination!, SRRecombination!, Photogeneration!
 ##################################################################
 
-include("ct_system.jl")
+include("system/species.jl")
+include("system/params.jl")
+include("system/data.jl")
+include("system/build.jl")
+include("system/solve.jl")
 
 export Params, ParamsNodal, ParamsOptical, Data, System
 export BulkRecombination, set_bulk_recombination
