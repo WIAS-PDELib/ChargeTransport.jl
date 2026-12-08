@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 -----------------------------------------------------------------------------------------------
+## v1.12.1
+
+### Changed
+- Internal file layout: `ct_physics.jl` and `ct_system.jl` were split into smaller units
+  located in `src/physics/` and `src/system/`. No changes to the public API.
+
 ## v1.12.0
 
 ### Added
