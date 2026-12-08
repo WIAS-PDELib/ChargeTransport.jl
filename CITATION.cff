@@ -27,11 +27,11 @@ authors:
     family-names: Jaap
     email: patrick.jaap@wias-berlin.de
     affiliation: Weierstrass Institute Berlin
+    orcid: 'https://orcid.org/0000-0001-8567-9988'
   - given-names: Bingjie
     family-names: Li
     email: bingjie.li@wias-berlin.de
     affiliation: Weierstrass Institute Berlin
-    orcid: 'https://orcid.org/0000-0001-8567-9988'
   - given-names: Michael
     family-names: O'{D}onovan
     email: michael.odonovan@wias-berlin.de
