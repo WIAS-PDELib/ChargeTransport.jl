@@ -10,7 +10,6 @@ If `poissonOnly = true`, the equilibrium is computed from a reduced Poisson-only
 (φ_n = φ_p = 0) with the electroneutral potential as initial guess and Dirichlet value
 at Ohmic contacts. `psi0Values` (one value per cell region) can be passed to skip the
 bisection in [`electroNeutralSolutionBisection`](@ref).
-
 """
 function equilibrium_solve!(
         ctsys::System; inival = VoronoiFVM.unknowns(ctsys.fvmsys, inival = 0.0),
@@ -20,17 +19,145 @@ function equilibrium_solve!(
         verbose::Bool = false, maxiter::Int64 = 15, energyDigits::Int64 = 4, ionDensityTol::Float64 = 0.0, verboseEnergy = false
     ) # last ones are extended-only keywords for vacancyEnergyCalculation = true
 
-    if poissonOnly
-        # without energy calculation, one Poisson-only solve is enough
-        if !vacancyEnergyCalculation
-            return _equilibrium_solve_poisson!(ctsys; control, psi0Vector)
+    # by default vacancyEnergyCalculation and poissonOnly are false
+    return _equilibrium_solve!(
+        Val(vacancyEnergyCalculation), Val(poissonOnly), ctsys;
+        inival, control, nonlinear_steps, verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, psi0Vector
+    )
+
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Set the applied voltage to zero at all outer boundaries, as needed for the equilibrium calculation.
+"""
+function _zero_bias_contacts!(ctsys::System)
+    for ibreg in ctsys.fvmsys.grid[BFaceRegions]
+        set_contact!(ctsys, ibreg, Δu = 0.0)
+    end
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Store the equilibrium quantities at the boundaries, which are needed for the subsequent out-of-equilibrium calculations:
+the electrostatic potential ``\\psi_0`` in `params.bψEQ` (used for Ohmic contacts) and the equilibrium densities
+of the electric carriers in `params.bDensityEQ` (especially needed for Schottky contacts).
+Shared by both equilibrium approaches (full system and `poissonOnly = true`).
+"""
+function _store_boundary_equilibrium!(ctsys::System, sol)
+
+    grid = ctsys.fvmsys.grid
+    data = ctsys.fvmsys.physics.data
+    params = data.params
+    paramsnodal = data.paramsnodal
+    bnode = grid[BFaceNodes]
+    ipsi = data.index_psi
+    (; k_B, q) = data.constants
+
+    for ibreg in grid[BFaceRegions]
+        # here we assume that in multidimensions, we receive a constant value of the electric potential at the boundary
+        # check for applications, where this is not the case
+        bψVal = view(sol[ipsi, :], subgrid(grid, [ibreg], boundary = true))[1]
+        params.bψEQ[ibreg] = bψVal
+    end
+
+    for icc in data.electricCarrierList
+        for ibreg in grid[BFaceRegions]
+            Ncc = params.bDensityOfStates[icc, ibreg] + paramsnodal.densityOfStates[icc, bnode[ibreg]]
+            Ecc = params.bBandEdgeEnergy[icc, ibreg] + paramsnodal.bandEdgeEnergy[icc, bnode[ibreg]]
+
+            eta = params.chargeNumbers[icc] / (k_B * params.temperature / q) * ((sol[icc, bnode[ibreg]] - sol[ipsi, bnode[ibreg]]) + Ecc / q)
+            params.bDensityEQ[icc, ibreg] = Ncc * data.F[icc](eta)
         end
     end
 
-    # by default vacancyEnergyCalculation is false
-    # argument poissonOnly is provided, so that it can be used for vacancyEnergyCalculation = true
-    return _equilibrium_solve!(Val(vacancyEnergyCalculation), ctsys; inival, control, nonlinear_steps, verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, poissonOnly)
+    return
+end
 
+"""
+$(TYPEDSIGNATURES)
+
+Fix (`factor = 1.0e30`) or release (`factor = 0.0`, homogeneous Neumann) the quasi Fermi potentials of all ionic and trap
+carriers at all outer boundaries by setting a Robin boundary condition with value zero.
+"""
+function _set_ionic_trap_boundary!(ctsys::System, factor)
+
+    data = ctsys.fvmsys.physics.data
+    nbreg = ctsys.fvmsys.grid[NumBFaceRegions]
+
+    for icc in Iterators.flatten(
+            (
+                (iicc.ionicCarrier for iicc in data.ionicCarrierList),
+                (iicc.trapCarrier for iicc in data.trapCarrierList),
+            )
+        ) # species number chosen by user
+        for ibreg in 1:nbreg
+            ctsys.fvmsys.boundary_factors[icc, ibreg] = factor
+            ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
+        end
+    end
+
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Final steps of both equilibrium approaches, starting from the equilibrium solution `sol` of the full system:
+switch to `OutOfEquilibrium`, slowly turn on the generation (if present) via the parameter ``\\lambda_2``
+and restore the homogeneous Neumann conditions of the ionic and trap carriers. Returns the solution.
+"""
+function _finalize_equilibrium!(ctsys::System, sol, control)
+
+    data = ctsys.fvmsys.physics.data
+    inival = sol
+
+    # set now calculationType to OutOfEquilibrium for further calculations
+    data.calculationType = OutOfEquilibrium
+
+    ## Loop for generation
+    if data.generationModel != GenerationNone
+
+        ## this flag is needed, when the user e.g. defines customized contactVoltageFunctions. Set it to false at the beginning
+        data.generationComplete = false
+
+        ## since the constant which represents the constant quasi Fermi potential of anion vacancies is undetermined, we need
+        ## to fix it in this loop, since we have no applied bias. Otherwise we get convergence errors
+        _set_ionic_trap_boundary!(ctsys, 1.0e30)
+
+        # these values are needed for putting the generation slightly on
+        I = collect(20:-1:0.0)
+        LAMBDA = 10 .^ (-I)
+
+        for istep in 1:(length(I) - 1)
+
+            ## turn slowly generation on
+            data.λ2 = LAMBDA[istep + 1]
+
+            if control.verbose == "n"
+                println("increase generation with λ2 = $(data.λ2)")
+            end
+
+            sol = VoronoiFVM.solve(ctsys.fvmsys, inival = inival, control = control)
+            inival = sol
+
+        end # generation loop
+
+    end
+
+    ## put here back the homogeneous Neumann boundary conditions.
+    _set_ionic_trap_boundary!(ctsys, 0.0)
+
+    ## this flag is needed, when the user e.g. defines customized contactVoltageFunctions
+    data.generationComplete = true
+
+    # save changes on fvmsys of VoronoiFVM likewise in ctsys.data
+    ctsys.data = ctsys.fvmsys.physics.data
+
+    return sol
 end
 
 """
@@ -39,7 +166,6 @@ $(TYPEDSIGNATURES)
 If Newton does not converge from ψ0 directly, solve the Poisson-only system via VoronoiFVM embedding (homotopy):
 the space charge is scaled with p ∈ [0, 1], p = 0: linear Poisson, p = 1: full problem.
 Same idea as the λ1 loop for the full system, but with adaptive step size control. Returns the solution at p = 1.
-
 """
 function _poisson_solve_embedded(ctsys, psi0Vector, control)
 
@@ -73,11 +199,11 @@ end
 """
 $(TYPEDSIGNATURES)
 
-Alternative base implementation of equilibrium_solve: poissonOnly = true.
+Alternative base implementation of equilibrium_solve: vacancyEnergyCalculation = false, poissonOnly = true.
 Also used for each energy evaluation if vacancyEnergyCalculation = true.
-
+The keywords which are only needed for the full system (`inival`, `nonlinear_steps`, ...) are ignored.
 """
-function _equilibrium_solve_poisson!(ctsys::System; control, psi0Vector = nothing)
+function _equilibrium_solve!(::Val{false}, ::Val{true}, ctsys::System; control, psi0Vector = nothing, kwargs...)
 
     grid = ctsys.fvmsys.grid
     data = ctsys.fvmsys.physics.data
@@ -85,12 +211,9 @@ function _equilibrium_solve_poisson!(ctsys::System; control, psi0Vector = nothin
     paramsnodal = ctsys.fvmsys.physics.data.paramsnodal
     bnode = grid[BFaceNodes]
     ipsi = data.index_psi
-    (; k_B, q) = data.constants
 
-    # we set zero voltage for each charge carrier at all outer boundaries
-    for ibreg in grid[BFaceRegions]
-        set_contact!(ctsys, ibreg, Δu = 0.0)
-    end
+    # zero voltage at all outer boundaries
+    _zero_bias_contacts!(ctsys)
 
     # check whether nodal parameters are given
     nodalParams = !iszero(paramsnodal.doping) || !iszero(paramsnodal.densityOfStates) || !iszero(paramsnodal.bandEdgeEnergy)
@@ -146,124 +269,28 @@ function _equilibrium_solve_poisson!(ctsys::System; control, psi0Vector = nothin
         end
     end
 
-    for ibreg in grid[BFaceRegions]
-        # here we assume that in multidimensions, we receive a constant value of the electric potential at the boundary
-        # check for applications, where this is not the case
-        bψVal = view(sol[ipsi, :], subgrid(grid, [ibreg], boundary = true))[1]
-        params.bψEQ[ibreg] = bψVal
-    end
+    _store_boundary_equilibrium!(ctsys, sol)
 
-    # calculate equilibrium densities (especially needed for Schottky boundary conditions)
-    for icc in data.electricCarrierList
-        for ibreg in grid[BFaceRegions]
-            Ncc = params.bDensityOfStates[icc, ibreg] + paramsnodal.densityOfStates[icc, bnode[ibreg]]
-            Ecc = params.bBandEdgeEnergy[icc, ibreg] + paramsnodal.bandEdgeEnergy[icc, bnode[ibreg]]
-
-            eta = params.chargeNumbers[icc] / (k_B * params.temperature / q) * ((sol[icc, bnode[ibreg]] - sol[ipsi, bnode[ibreg]]) + Ecc / q)
-            params.bDensityEQ[icc, ibreg] = Ncc * data.F[icc](eta)
-        end
-    end
-
-    # set now calculationType to OutOfEquilibrium for further calculations
-    data.calculationType = OutOfEquilibrium
-
-    # loop for generation
-    inival = sol # extended equilibrium solution as initial value for the full system
-    if data.generationModel != GenerationNone
-
-        # this flag is needed, when the user e.g. defines customized contactVoltageFunctions. Set it to false at the beginning
-        data.generationComplete = false
-
-        # since the constant which represents the constant quasi Fermi potential of anion vacancies is undetermined, we need
-        # to fix it in this loop, since we have no applied bias. Otherwise we get convergence errors
-        for iicc in data.ionicCarrierList
-            icc = iicc.ionicCarrier # species number chosen by user
-
-            for ibreg in 1:grid[NumBFaceRegions]
-                ctsys.fvmsys.boundary_factors[icc, ibreg] = 1.0e30
-                ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
-            end
-        end
-        for iicc in data.trapCarrierList
-            icc = iicc.trapCarrier # species number chosen by user
-
-            for ibreg in 1:grid[NumBFaceRegions]
-                ctsys.fvmsys.boundary_factors[icc, ibreg] = 1.0e30
-                ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
-            end
-        end
-
-        # these values are needed for putting the generation slightly on
-        I = collect(20:-1:0.0)
-        LAMBDA = 10 .^ (-I)
-
-        for istep in 1:(length(I) - 1)
-            # turn slowly generation on
-            ctsys.data.λ2 = LAMBDA[istep + 1]
-
-            if control.verbose == "n"
-                println("increase generation with λ2 = $(ctsys.data.λ2)")
-            end
-
-            sol = VoronoiFVM.solve(ctsys.fvmsys, inival = inival, control = control)
-            inival = sol
-        end
-    end # generation loop
-
-    # put here back the homogeneous Neumann boundary conditions.
-    for iicc in data.ionicCarrierList
-        icc = iicc.ionicCarrier # species number chosen by user
-
-        for ibreg in 1:grid[NumBFaceRegions]
-            ctsys.fvmsys.boundary_factors[icc, ibreg] = 0.0
-            ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
-        end
-    end
-
-    for iicc in data.trapCarrierList
-        icc = iicc.trapCarrier # species number chosen by user
-
-        for ibreg in 1:grid[NumBFaceRegions]
-            ctsys.fvmsys.boundary_factors[icc, ibreg] = 0.0
-            ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
-        end
-    end
-
-    # this flag is needed, when the user e.g. defines customized contactVoltageFunctions
-    data.generationComplete = true
-
-    # save changes on fvmsys of VoronoiFVM likewise in ctsys.data
-    ctsys.data = ctsys.fvmsys.physics.data
-
-    return sol
+    return _finalize_equilibrium!(ctsys, sol, control)
 end
 
 
 """
 $(TYPEDSIGNATURES)
 
-Base implementation of equilibrium_solve: vacancyEnergyCalculation = false
-
+Base implementation of equilibrium_solve: vacancyEnergyCalculation = false, poissonOnly = false.
+The keyword `psi0Vector` is only used for poissonOnly = true and ignored here.
 """
 function _equilibrium_solve!(
-        ::Val{false}, ctsys::System; inival, control, nonlinear_steps,
-        verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, poissonOnly = false
+        ::Val{false}, ::Val{false}, ctsys::System; inival, control, nonlinear_steps,
+        verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, psi0Vector = nothing
     )
 
-    ctsys.fvmsys.physics.data.calculationType = InEquilibrium
-    grid = ctsys.fvmsys.grid
-
     data = ctsys.fvmsys.physics.data
-    params = ctsys.fvmsys.physics.data.params
-    paramsnodal = ctsys.fvmsys.physics.data.paramsnodal
-    bnode = grid[BFaceNodes]
-    ipsi = data.index_psi
-    (; k_B, q) = data.constants
+    data.calculationType = InEquilibrium
 
-    # We set zero voltage for each charge carrier at all outer boundaries for equilibrium calculations.
-    for ibreg in grid[BFaceRegions]
-        set_contact!(ctsys, ibreg, Δu = 0.0)
-    end
+    # zero voltage at all outer boundaries
+    _zero_bias_contacts!(ctsys)
 
     sol = inival
 
@@ -290,105 +317,9 @@ function _equilibrium_solve!(
 
     end
 
-    for ibreg in grid[BFaceRegions]
-        # here we assume that in multidimensions, we receive a constant value of the electric potential at the boundary
-        # check for applications, where this is not the case
-        bψVal = view(sol[ipsi, :], subgrid(grid, [ibreg], boundary = true))[1]
-        params.bψEQ[ibreg] = bψVal
-    end
+    _store_boundary_equilibrium!(ctsys, sol)
 
-    # calculate equilibrium densities (especially needed for Schottky boundary conditions)
-    for icc in data.electricCarrierList
-        for ibreg in grid[BFaceRegions]
-            Ncc = params.bDensityOfStates[icc, ibreg] + paramsnodal.densityOfStates[icc, bnode[ibreg]]
-            Ecc = params.bBandEdgeEnergy[icc, ibreg] + paramsnodal.bandEdgeEnergy[icc, bnode[ibreg]]
-
-            eta = params.chargeNumbers[icc] / (k_B * params.temperature / q) * ((sol[icc, bnode[ibreg]] - sol[ipsi, bnode[ibreg]]) + Ecc / q)
-            params.bDensityEQ[icc, ibreg] = Ncc * data.F[icc](eta)
-        end
-    end
-
-    # set now calculationType to outOfEquilibrium for further calculations
-    data.calculationType = OutOfEquilibrium
-
-    ## Loop for generation
-    if data.generationModel != GenerationNone
-
-        ## this flag is needed, when the user e.g. defines customized contactVoltageFunctions. Set it to false at the beginning
-        data.generationComplete = false
-
-        ## since the constant which represents the constant quasi Fermi potential of anion vacancies is undetermined, we need
-        ## to fix it in this loop, since we have no applied bias. Otherwise we get convergence errors
-        for iicc in data.ionicCarrierList
-
-            icc = iicc.ionicCarrier # species number chosen by user
-
-            for ibreg in 1:grid[NumBFaceRegions]
-                ctsys.fvmsys.boundary_factors[icc, ibreg] = 1.0e30
-                ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
-            end
-
-        end
-        for iicc in data.trapCarrierList
-
-            icc = iicc.trapCarrier # species number chosen by user
-
-            for ibreg in 1:grid[NumBFaceRegions]
-                ctsys.fvmsys.boundary_factors[icc, ibreg] = 1.0e30
-                ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
-            end
-
-        end
-
-        # these values are needed for putting the generation slightly on
-        I = collect(20:-1:0.0)
-        LAMBDA = 10 .^ (-I)
-
-        for istep in 1:(length(I) - 1)
-
-            ## turn slowly generation on
-            ctsys.data.λ2 = LAMBDA[istep + 1]
-
-            if control.verbose == "n"
-                println("increase generation with λ2 = $(ctsys.data.λ2)")
-            end
-
-            sol = VoronoiFVM.solve(ctsys.fvmsys, inival = inival, control = control)
-            inival = sol
-
-        end # generation loop
-
-    end
-
-    ## put here back the homogeneous Neumann boundary conditions.
-    for iicc in data.ionicCarrierList
-
-        icc = iicc.ionicCarrier # species number chosen by user
-
-        for ibreg in 1:grid[NumBFaceRegions]
-            ctsys.fvmsys.boundary_factors[icc, ibreg] = 0.0
-            ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
-        end
-
-    end
-    for iicc in data.trapCarrierList
-
-        icc = iicc.trapCarrier # species number chosen by user
-
-        for ibreg in 1:grid[NumBFaceRegions]
-            ctsys.fvmsys.boundary_factors[icc, ibreg] = 0.0
-            ctsys.fvmsys.boundary_values[icc, ibreg] = 0.0
-        end
-
-    end
-
-    ## this flag is needed, when the user e.g. defines customized contactVoltageFunctions
-    data.generationComplete = true
-
-    # save changes on fvmsys of VoronoiFVM likewise in ctsys.data
-    ctsys.data = ctsys.fvmsys.physics.data
-
-    return sol
+    return _finalize_equilibrium!(ctsys, sol, control)
 
 end
 
@@ -399,23 +330,20 @@ $(TYPEDSIGNATURES)
 Extended implementation of equilibrium_solve: vacancyEnergyCalculation = true.
 Calculates the energy value for the vacancies via Broyden's method (the secant method for one ionic carrier).
 We will use this method to calculate suitable values for vacancy energy levels and internally modify the corresponding parameter.
-
 """
 function _equilibrium_solve!(
-        ::Val{true}, ctsys::System; inival, control, nonlinear_steps,
-        verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, poissonOnly = false
+        ::Val{true}, poissonOnly::Val, ctsys::System; inival, control, nonlinear_steps,
+        verbose, maxiter, energyDigits, ionDensityTol, verboseEnergy, psi0Vector = nothing
     )
 
     data = ctsys.fvmsys.physics.data
     params = data.params
 
     # base equilibrium solve, used for each energy evaluation
-    base_solve() = poissonOnly ?
-        _equilibrium_solve_poisson!(ctsys; control) :
-        _equilibrium_solve!(
-            Val(false), ctsys; inival, control, nonlinear_steps, verbose,
-            maxiter, energyDigits, ionDensityTol, verboseEnergy
-        )
+    base_solve() = _equilibrium_solve!(
+        Val(false), poissonOnly, ctsys; inival, control, nonlinear_steps, verbose,
+        maxiter, energyDigits, ionDensityTol, verboseEnergy
+    )
 
     # if no ionic carriers defined -> return equilibrium solution
     if isempty(data.ionicCarrierList)
@@ -682,7 +610,6 @@ $(SIGNATURES)
 For given bias vector and given IV vector this method calculates the open circuit voltage
 for solar cells under illumination.
 """
-
 function compute_open_circuit_voltage(bias::Array{Float64, 1}, IV::Array{Float64, 1})
 
     # http://juliamath.github.io/Interpolations.jl/latest/control/#Gridded-interpolation-1
@@ -927,7 +854,6 @@ end
 $(TYPEDSIGNATURES)
 
 Compute the charge density, i.e. the right-hand side of Poisson's equation.
-
 """
 function charge_density(psi0, phi, temperature, EVector, chargeNumbers, dopingVector, dosVector, FVector)
     # https://stackoverflow.com/questions/45667291/how-to-apply-one-argument-to-arrayfunction-1-element-wise-smartly-in-julia

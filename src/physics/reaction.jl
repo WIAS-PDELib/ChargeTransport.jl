@@ -6,7 +6,6 @@ $(TYPEDSIGNATURES)
 Generic operator to save the projected gradient of electric potential
 (for system with standard Schottky contacts). Note that this currently
 only working in one dimension!
-
 """
 function generic_operator!(f, u, fvmsys, data)
 
@@ -47,7 +46,6 @@ end
 $(TYPEDSIGNATURES)
 Master bstorage! function. This is the function which enters VoronoiFVM and hands over
 for each boundary the time-dependent part of the chosen boundary model.
-
 """
 bstorage!(f, u, bnode, data) = bstorage!(f, u, bnode, data, data.modelType)
 
@@ -69,7 +67,6 @@ bstorage!(f, u, bnode, data, ::OuterBoundaryModelType) = emptyFunction()
 $(TYPEDSIGNATURES)
 Master bflux! function. This is the function which enters VoronoiFVM and hands over
 for each boundary the flux within the boundary.
-
 """
 bflux!(f, u, bedge, data) = emptyFunction()
 
@@ -81,7 +78,6 @@ bflux!(f, u, bedge, data) = emptyFunction()
 $(TYPEDSIGNATURES)
 Master reaction! function. This is the function which enters VoronoiFVM and hands over
 reaction terms for concrete calculation type and bulk recombination model.
-
 """
 function reaction!(f, u, node, data)
     reaction!(f, u, node, data, data.calculationType)

@@ -7,7 +7,6 @@ A struct holding the physical region dependent parameters for
 a drift-diffusion simulation of a semiconductor device.
 
 $(TYPEDFIELDS)
-
 """
 mutable struct Params
 
@@ -285,7 +284,6 @@ end
 $(TYPEDSIGNATURES)
 
 Simplified constructor for Params which only takes the numberOfRegions, numberOfBoundaryRegions and numberOfCarriers as argument.
-
 """
 function Params(numberOfRegions, numberOfBoundaryRegions, numberOfCarriers)
 
@@ -387,7 +385,6 @@ $(TYPEDSIGNATURES)
 Deprecated!
 
 Simplified constructor for Params which only takes the grid and the numberOfCarriers as argument.
-
 """
 function Params(grid::ExtendableGrid, numberOfCarriers)
     @warn "Creating Params with a grid is deprecated and will be removed in future versions of ChargeTransport. Please call `Params(grid[NumCellRegions], grid[NumBFaceRegions], numberOfCarriers)`"
@@ -404,7 +401,6 @@ A struct holding the physical nodal, i.e. space-dependent parameters for
 a drift-diffusion simulation of a semiconductor device.
 
 $(TYPEDFIELDS)
-
 """
 mutable struct ParamsNodal
 
@@ -452,7 +448,6 @@ $(TYPEDSIGNATURES)
 
 Simplified constructor for ParamsNodal which only takes the grid
 and the numberOfCarriers as argument.
-
 """
 function ParamsNodal(grid, numberOfCarriers)
 

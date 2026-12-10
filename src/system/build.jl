@@ -8,7 +8,6 @@ $(TYPEDEF)
 A struct holding all information necessary for a drift-diffusion type system.
 
 $(TYPEDFIELDS)
-
 """
 mutable struct System
 
@@ -34,7 +33,6 @@ $(SIGNATURES)
 System constructor which builds all necessary information needed based on the input parameters
 with special regard to the quasi Fermi potential model. This is the main struct in which all
 information on the input data, but also on the solving system, are stored.
-
 """
 function System(grid, data; kwargs...)
 
@@ -58,7 +56,6 @@ end
 $(TYPEDSIGNATURES)
 
 The core of the system constructor. Here, the system for continuous quasi Fermi potentials is build.
-
 """
 function build_system(grid, data, ::Type{ContQF}; kwargs...)
 
@@ -262,7 +259,6 @@ end
 $(TYPEDSIGNATURES)
 
 The core of the system constructor. Here, the system for discontinuous quasi Fermi potentials is build.
-
 """
 function build_system(grid, data, ::Type{DiscontQF}; kwargs...)
 
@@ -375,7 +371,6 @@ $(TYPEDSIGNATURES)
 System constructor for the poisson system. This system is used within the alternative base implementation of equilibrium_solve, where poissonOnly = true.
 If `embedding = true`, the space charge is scaled with the VoronoiFVM embedding parameter and the
 system has to be solved with `embed = [0.0, 1.0]`, see `poisson_reaction_embed!`.
-
 """
 function poisson_system(ctsys; embedding = false, kwargs...)
 
@@ -480,7 +475,6 @@ $(TYPEDSIGNATURES)
 
 Master function which applies the voltage ``\\Delta u``at the
 boundary ibreg for the chosen contact model.
-
 """
 
 set_contact!(ctsys, ibreg, ; Δu) = __set_contact!(ctsys, ibreg, Δu, ctsys.data.boundaryType[ibreg])

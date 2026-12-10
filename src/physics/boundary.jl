@@ -15,7 +15,6 @@ zeroVoltage(t) = 0.0
 $(TYPEDSIGNATURES)
 Master breaction! function. This is the function which enters VoronoiFVM and hands over
 for each boundary the chosen boundary model.
-
 """
 breaction!(f, u, bnode, data) = breaction!(f, u, bnode, data, data.boundaryType[bnode.region])
 
@@ -134,7 +133,6 @@ where ``C_\\alpha`` corresponds to some doping w.r.t. the species ``\\alpha``.
 The boundary conditions for electrons and holes are dirichlet conditions, where
 
 `` \\varphi_{\\alpha} = U.```
-
 """
 function breaction!(f, u, bnode, data, ::Type{OhmicContactDirichlet})
 
@@ -173,7 +171,6 @@ where ``v_{\\alpha}`` can be treated as a surface recombination mechanism and is
 calculated via
 
 ``n_{\\alpha, 0}= N_\\alpha \\mathcal{F}_\\alpha \\Bigl( - z_\\alpha/ U_T (E_c - E_\\alpha) - \\phi_S) / q \\Bigr). ``
-
 """
 
 function breaction!(f, u, bnode, data, ::Type{SchottkyContact})
