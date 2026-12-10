@@ -15,7 +15,6 @@ zeroVoltage(t) = 0.0
 $(TYPEDSIGNATURES)
 Master breaction! function. This is the function which enters VoronoiFVM and hands over
 for each boundary the chosen boundary model.
-
 """
 breaction!(f, u, bnode, data) = breaction!(f, u, bnode, data, data.boundaryType[bnode.region])
 
@@ -134,7 +133,6 @@ where ``C_\\alpha`` corresponds to some doping w.r.t. the species ``\\alpha``.
 The boundary conditions for electrons and holes are dirichlet conditions, where
 
 `` \\varphi_{\\alpha} = U.```
-
 """
 function breaction!(f, u, bnode, data, ::Type{OhmicContactDirichlet})
 
@@ -173,7 +171,6 @@ where ``v_{\\alpha}`` can be treated as a surface recombination mechanism and is
 calculated via
 
 ``n_{\\alpha, 0}= N_\\alpha \\mathcal{F}_\\alpha \\Bigl( - z_\\alpha/ U_T (E_c - E_\\alpha) - \\phi_S) / q \\Bigr). ``
-
 """
 
 function breaction!(f, u, bnode, data, ::Type{SchottkyContact})
@@ -376,3 +373,112 @@ function breaction!(f, u, bnode, data, ::Type{GateContact})
 
     return
 end
+
+#########################################################################################
+# Boundary conditions for the Poisson-only equilibrium system (poissonOnly = true)
+#########################################################################################
+
+"""
+$(TYPEDSIGNATURES)
+Master `breaction!` function for the Poisson-only equilibrium system (`poissonOnly = true`).
+
+In this reduced system the electrostatic potential ``\\psi`` is the only unknown (`u[1]`).
+All quasi Fermi potentials are fixed to ``\\varphi_\\alpha = 0``, which is the equilibrium case.
+"""
+poisson_breaction!(f, u, bnode, data) = poisson_breaction!(f, u, bnode, data, data.boundaryType[bnode.region])
+
+"""
+$(TYPEDSIGNATURES)
+Ohmic contact in the Poisson-only system. A Dirichlet condition
+
+``\\psi = \\psi_0``
+
+is imposed, where ``\\psi_0`` (`params.bψEQ`) is the equilibrium potential obtained from local
+charge neutrality at the contact.
+"""
+function poisson_breaction!(f, u, bnode, data, ::Type{OhmicContact})
+    ipsi = 1
+    boundary_dirichlet!(f, u, bnode, species = ipsi, region = bnode.region, value = data.params.bψEQ[bnode.region])
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Schottky contact in the Poisson-only system. A Dirichlet condition
+
+``\\psi = - (\\phi_S - E_c) / q``
+
+is imposed, where ``\\phi_S`` is the Schottky barrier and ``E_c`` the conduction band edge energy
+at the boundary.
+"""
+function poisson_breaction!(f, u, bnode, data, ::Type{SchottkyContact})
+    ipsi = 1
+    params = data.params
+    iphin = data.bulkRecombination.iphin
+    Ec = params.bBandEdgeEnergy[iphin, bnode.region]
+
+    boundary_dirichlet!(f, u, bnode, species = ipsi, region = bnode.region, value = (- (params.SchottkyBarrier[bnode.region] - Ec) / data.constants.q))
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Mixed Schottky-Ohmic contact in the Poisson-only system. The condition on ``\\psi`` is identical to the
+one of a [`SchottkyContact`](@ref).
+"""
+poisson_breaction!(f, u, bnode, data, ::Type{MixedOhmicSchottkyContact}) = poisson_breaction!(f, u, bnode, data, SchottkyContact)
+
+"""
+$(TYPEDSIGNATURES)
+Schottky contact with barrier lowering in the Poisson-only system.
+"""
+function poisson_breaction!(f, u, bnode, data, ::Type{SchottkyBarrierLowering})
+
+    ipsi = 1
+    ipsiStandard = 2
+    ipsiGrad = 3
+
+    params = data.params
+    q = data.constants.q
+    iphin = data.bulkRecombination.iphin
+    Ec = params.bBandEdgeEnergy[iphin, bnode.region]
+
+    if u[ipsiGrad] < 0
+        PsiS = sqrt(- q / (4 * pi * params.dielectricConstantImageForce[bnode.cellregions[1]]) * u[ipsiGrad])
+    else
+        PsiS = 0.0
+    end
+
+    f[ipsi] = 1 / tiny_penalty_value * (u[ipsiStandard] + (params.SchottkyBarrier[bnode.region] - Ec) / q)
+    f[ipsiStandard] = 1 / tiny_penalty_value * (u[ipsi] + (params.SchottkyBarrier[bnode.region] - Ec) / q - PsiS)
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Interface recombination in the Poisson-only system.
+"""
+poisson_breaction!(f, u, bnode, data, ::Type{InterfaceRecombination}) = nothing
+
+"""
+$(TYPEDSIGNATURES)
+Gate contact in the Poisson-only system. As in [`breaction!`](@ref) a Robin condition
+
+``\\varepsilon_\\mathrm{s} \\nabla \\psi \\cdot \\nu + \\frac{\\varepsilon_\\mathrm{ox}}{d_\\mathrm{ox}} (\\psi - U_G) = Q_{ss}``
+
+is applied to the electrostatic potential, with oxide permittivity ``\\varepsilon_\\mathrm{ox}``, oxide thickness
+``d_\\mathrm{ox}`` and surface charge density ``Q_{ss}``.
+"""
+function poisson_breaction!(f, u, bnode, data, ::Type{GateContact})
+    ipsi = 1
+    params = data.params
+    f[ipsi] = (params.dielectricConstantOxideGate[bnode.region] / params.thicknessOxideGate[bnode.region]) *
+        (u[ipsi] - params.contactVoltage[bnode.region]) - params.surfaceChargeDensityGate[bnode.region]
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+No interface model in the Poisson-only system.
+"""
+poisson_breaction!(f, u, bnode, data, ::Type{InterfaceNone}) = nothing

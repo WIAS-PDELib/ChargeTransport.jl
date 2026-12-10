@@ -175,7 +175,6 @@ end
 $(TYPEDSIGNATURES)
 
 For given potentials, compute corresponding densities for interior nodes.
-
 """
 function get_density!(u, node::VoronoiFVM.Node, data, icc)
 
@@ -193,7 +192,6 @@ end
 $(TYPEDSIGNATURES)
 
 For given potentials, compute corresponding densities for interior nodes.
-
 """
 function get_density!(u, bnode::VoronoiFVM.BNode, data, icc)
 
@@ -212,7 +210,6 @@ end
 $(TYPEDSIGNATURES)
 
 For given potentials, compute corresponding densities for edges.
-
 """
 function get_density!(u, edge::VoronoiFVM.Edge, data, icc)
 
@@ -234,7 +231,6 @@ $(TYPEDSIGNATURES)
 
 For given potentials, compute corresponding densities for given interior region corresponding
 to a homogeneous set of parameters.
-
 """
 function get_density(sol, ireg::Int, ctsys, icc::QType)
 
@@ -253,7 +249,6 @@ $(TYPEDSIGNATURES)
 
 The densities for given potentials  ``\\varphi_\\alpha``
 and ``\\psi``
-
 """
 function get_density(sol, data, icc, ireg, ; inode)
 

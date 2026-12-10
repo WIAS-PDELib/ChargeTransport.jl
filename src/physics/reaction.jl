@@ -6,24 +6,36 @@ $(TYPEDSIGNATURES)
 Generic operator to save the projected gradient of electric potential
 (for system with standard Schottky contacts). Note that this currently
 only working in one dimension!
-
 """
 function generic_operator!(f, u, fvmsys, data)
+
+    barrierLoweringInfo = fvmsys.physics.data.barrierLoweringInfo
+
+    return _barrierLoweringGradient!(f, u, fvmsys, barrierLoweringInfo.idx, barrierLoweringInfo.ipsiStandard, barrierLoweringInfo.ipsiGrad)
+
+end
+
+"""
+$(TYPEDSIGNATURES)
+Core of [`generic_operator!`](@ref). Sets the boundary species `ipsiGrad`, which stores the projected gradient
+of the potential ``\\psi_\\mathrm{R}`` (species `ipsiStandard`) at the two end points of the one-dimensional grid,
+
+``\\nabla_{\\boldsymbol{\\nu}} \\psi_\\mathrm{R} = \\partial_{\\nu} \\psi_\\mathrm{R}``
+
+by one-sided finite differences. The indices `idx` of the species in the global solution vector
+are passed explicitly, so that the function can also be used for the reduced system of
+`poissonOnly = true`, where the species are numbered differently.
+"""
+function _barrierLoweringGradient!(f, u, fvmsys, idx, ipsiStandard, ipsiGrad)
 
     f .= 0
 
     coord = fvmsys.grid[Coordinates]
     n = length(coord)
-    barrierLoweringInfo = fvmsys.physics.data.barrierLoweringInfo
-    ipsiStandard = barrierLoweringInfo.ipsiStandard
-    ipsiGrad = barrierLoweringInfo.ipsiGrad
-
-    idx = barrierLoweringInfo.idx
 
     f[idx[ipsiGrad, 1]] = u[idx[ipsiGrad, 1]] - (-1) * (u[idx[ipsiStandard, 2]] - u[idx[ipsiStandard, 1]]) / (coord[2] - coord[1])
     f[idx[ipsiGrad, n]] = u[idx[ipsiGrad, n]] - (u[idx[ipsiStandard, n]] - u[idx[ipsiStandard, n - 1]]) / (coord[n] - coord[n - 1])
     return
-
 
 end
 
@@ -34,7 +46,6 @@ end
 $(TYPEDSIGNATURES)
 Master bstorage! function. This is the function which enters VoronoiFVM and hands over
 for each boundary the time-dependent part of the chosen boundary model.
-
 """
 bstorage!(f, u, bnode, data) = bstorage!(f, u, bnode, data, data.modelType)
 
@@ -56,7 +67,6 @@ bstorage!(f, u, bnode, data, ::OuterBoundaryModelType) = emptyFunction()
 $(TYPEDSIGNATURES)
 Master bflux! function. This is the function which enters VoronoiFVM and hands over
 for each boundary the flux within the boundary.
-
 """
 bflux!(f, u, bedge, data) = emptyFunction()
 
@@ -68,7 +78,6 @@ bflux!(f, u, bedge, data) = emptyFunction()
 $(TYPEDSIGNATURES)
 Master reaction! function. This is the function which enters VoronoiFVM and hands over
 reaction terms for concrete calculation type and bulk recombination model.
-
 """
 function reaction!(f, u, node, data)
     reaction!(f, u, node, data, data.calculationType)
@@ -244,6 +253,110 @@ function addGeneration!(f, u, node, data)
 
     return
 end
+
+"""
+$(TYPEDSIGNATURES)
+Shared core of [`poisson_reaction!`](@ref) and [`poisson_reaction_embed!`](@ref). It builds the
+right-hand side of the Poisson equation (space charge density) for the Poisson-only equilibrium
+system (`poissonOnly = true`), in which the electrostatic potential is the only unknown (`ipsi = 1`).
+In contrast to [`RHSPoisson!`](@ref) the densities are therefore computed directly from ``\\psi`` via
+
+``n_\\alpha = N_\\alpha \\mathcal{F}_\\alpha \\Bigl( \\frac{z_\\alpha}{k_B T} (E_\\alpha - q \\psi) \\Bigr)``,
+
+and the total space charge
+
+``f[\\psi] = -q \\Bigl( \\sum_\\alpha z_\\alpha (n_\\alpha - C_\\alpha) - C_\\mathrm{nodal} \\Bigr)``.
+"""
+function _poisson_reaction!(f, u, node, data, scale)
+
+    ipsi = 1
+    ipsiStandard = 2
+
+    (; k_B, q) = data.constants
+    params = data.params
+    T = params.temperature
+
+    for icc in data.electricCarrierList
+        icc = data.chargeCarrierList[icc]
+        get_DOS!(icc, node, data) # density of states
+        get_BEE!(icc, node, data) # band edge energies
+
+        eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
+        ncc = data.tempDOS1[icc] * data.F[icc](eta)
+
+        f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
+        f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
+    end
+
+    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
+        # add ionic carriers only in defined regions (otherwise get NaN error)
+        if node.region ∈ iicc.regions
+            icc = iicc.ionicCarrier           # species number chosen by user
+            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
+
+            get_DOS!(icc, node, data) # density of states
+            get_BEE!(icc, node, data) # band edge energies
+
+            eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
+            ncc = data.tempDOS1[icc] * data.F[icc](eta)
+
+            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
+            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
+        end
+    end
+
+    for iicc in data.trapCarrierList
+        # add trap carriers only in defined regions (otherwise get NaN error)
+        if node.region ∈ iicc.regions
+
+            icc = iicc.trapCarrier           # species number chosen by user
+            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
+
+            get_DOS!(icc, node, data) # density of states
+            get_BEE!(icc, node, data) # band edge energies
+
+            eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
+            ncc = data.tempDOS1[icc] * data.F[icc](eta)
+
+            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
+            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
+        end
+    end
+
+    f[ipsi] = f[ipsi] - data.paramsnodal.doping[node.index]
+    f[ipsi] = -q * scale * f[ipsi]
+
+    # Schottky barrier lowering: ψStandard has the same space charge as ψ
+    if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn
+        f[ipsiStandard] = f[ipsi]
+    end
+
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Reaction term of the Poisson-only equilibrium system (`poissonOnly = true`) for a direct solve,
+i.e. with the full space charge density. See [`_poisson_reaction!`](@ref).
+"""
+poisson_reaction!(f, u, node, data) = _poisson_reaction!(f, u, node, data, 1.0)
+
+"""
+$(TYPEDSIGNATURES)
+Logarithmic scaling for embeddings: ``10^{-k (1 - p)}`` for ``p \\in (0, 1]`` and 0 for ``p = 0``, where
+``k`` = `nonlinear_steps` is the number of powers of ten which are covered (same meaning as in
+[`equilibrium_solve!`](@ref)).
+"""
+log_embedding(p; nonlinear_steps = 5) = p == 0 ? 0.0 : 10.0^(-nonlinear_steps * (1 - p))
+
+"""
+$(TYPEDSIGNATURES)
+Reaction term of the Poisson-only equilibrium system (`poissonOnly = true`) for an embedding (homotopy) solve.
+The space charge density is scaled with [`log_embedding`](@ref)`(p)`, where ``p \\in [0, 1]`` is the VoronoiFVM
+embedding parameter, which equals the current value of `p` in `solve(...; embed = [0.0, 1.0])` and `0.0` otherwise.
+See [`_poisson_reaction!`](@ref).
+"""
+poisson_reaction_embed!(f, u, node, data) = _poisson_reaction!(f, u, node, data, log_embedding(VoronoiFVM.embedparam(node)))
 
 """
 $(TYPEDSIGNATURES)
