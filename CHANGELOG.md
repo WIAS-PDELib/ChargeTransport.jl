@@ -7,12 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 -----------------------------------------------------------------------------------------------
-
 ## [Unreleased]
-- `equilibrium_solve!(ctsys; poissonOnly = true)`: alternative equilibrium computation via a reduced Poisson-only system (φ_n = φ_p = 0), using the electroneutral potential as initial guess and as Dirichlet value at Ohmic contacts. Currently supports electrons and holes with `OhmicContact`, `GateContact` and `InterfaceNone` boundaries; other cases raise an error.
-- optional keyword `psi0Values` for `equilibrium_solve!` to pass the electroneutral potential per cell region (used with `poissonOnly = true`)
-- `electroNeutralSolutionBisection` and `rhs_poisson_region`: electroneutral potential per region computed by bisection, valid for arbitrary statistics functions `data.F`
-- tests for `poissonOnly = true` in `Ex101_PIN.jl` and `Ex205_MOSFET.jl`
+
+### Added
+- Example `Ex113_PSC_SeriesShuntResistance` and parameter file `Params_PSC_C60_TripleCation_PTAA`: stationary I-V curves of a PSC connected to an external circuit with series and shunt resistance (additional algebraic equation), solved with a secant method for the terminal voltage.
+
+## v1.12.1
+
+### Changed
+- Internal file layout: `ct_physics.jl` and `ct_system.jl` were split into smaller units
+  located in `src/physics/` and `src/system/`. No changes to the public API.
 
 ## v1.12.0
 

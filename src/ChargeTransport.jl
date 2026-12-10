@@ -84,7 +84,11 @@ export BarrierLoweringType
 export BarrierLoweringOn, BarrierLoweringOff
 ##################################################################
 
-include("ct_physics.jl")
+include("physics/density.jl")
+include("physics/boundary.jl")
+include("physics/reaction.jl")
+include("physics/flux.jl")
+include("physics/recombination.jl")
 
 export get_BEE, get_DOS, etaFunction, get_density
 export breaction!, bstorage!, reaction!, storage!, flux!
@@ -94,7 +98,11 @@ export storage!
 export reaction!, SRHRecombination!, RadiativeRecombination!, SRRecombination!, Photogeneration!
 ##################################################################
 
-include("ct_system.jl")
+include("system/species.jl")
+include("system/params.jl")
+include("system/data.jl")
+include("system/build.jl")
+include("system/solve.jl")
 
 export Params, ParamsNodal, ParamsOptical, Data, System
 export BulkRecombination, set_bulk_recombination
@@ -139,6 +147,7 @@ for parameter_set in [
         :Params_PSC_PCBM_MAPI_Pedot,
         :Params_PSC_TiO2_MAPI_spiro,
         :Params_PSC_C60_TripleCation_PTAA,
+        :Params_PSC_PCBM_MAPI_PTAA,
     ]
     include(parametersdir("$(parameter_set).jl"))
     @eval export $parameter_set
