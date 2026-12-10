@@ -343,12 +343,20 @@ poisson_reaction!(f, u, node, data) = _poisson_reaction!(f, u, node, data, 1.0)
 
 """
 $(TYPEDSIGNATURES)
+Logarithmic scaling for embeddings: ``10^{-k (1 - p)}`` for ``p \\in (0, 1]`` and 0 for ``p = 0``, where
+``k`` = `nonlinear_steps` is the number of powers of ten which are covered (same meaning as in
+[`equilibrium_solve!`](@ref)).
+"""
+log_embedding(p; nonlinear_steps = 5) = p == 0 ? 0.0 : 10.0^(-nonlinear_steps * (1 - p))
+
+"""
+$(TYPEDSIGNATURES)
 Reaction term of the Poisson-only equilibrium system (`poissonOnly = true`) for an embedding (homotopy) solve.
-The space charge density is scaled with the VoronoiFVM embedding parameter ``p \\in [0, 1]``, which equals
-the current value of `p` in `solve(...; embed = [0.0, 1.0])` and `0.0` otherwise.
+The space charge density is scaled with [`log_embedding`](@ref)`(p)`, where ``p \\in [0, 1]`` is the VoronoiFVM
+embedding parameter, which equals the current value of `p` in `solve(...; embed = [0.0, 1.0])` and `0.0` otherwise.
 See [`_poisson_reaction!`](@ref).
 """
-poisson_reaction_embed!(f, u, node, data) = _poisson_reaction!(f, u, node, data, VoronoiFVM.embedparam(node))
+poisson_reaction_embed!(f, u, node, data) = _poisson_reaction!(f, u, node, data, log_embedding(VoronoiFVM.embedparam(node)))
 
 """
 $(TYPEDSIGNATURES)

@@ -106,19 +106,82 @@ end
 """
 $(TYPEDSIGNATURES)
 
+Slowly turn on the generation via VoronoiFVM embedding (homotopy), starting from the equilibrium solution `inival`.
+The generation is scaled with ``\\lambda_2`` = [`log_embedding`](@ref)`(p)`, where p = 0: no generation, p = 1: full generation.
+Returns the solution at p = 1.
+"""
+function _solve_generation_embedded(ctsys::System, inival, control)
+
+    data = ctsys.fvmsys.physics.data
+
+    embed_control = deepcopy(control) # original control unchanged for other solves
+
+    nonlinear_steps = 20 # powers of ten covered by the generation, the first step starts at 10^(-nonlinear_steps + 1)
+
+    # step size control in p: one power of ten per step, smaller steps only if Newton fails
+    embed_control.Δp = 1 / nonlinear_steps
+    embed_control.Δp_max = 1 / nonlinear_steps
+    embed_control.Δp_min = 1.0e-3
+    embed_control.Δp_grow = 1.5 # lets Δp grow back to Δp_max after a failed step
+    embed_control.Δu_opt = Inf  # the change of the solution per step is not limited
+    embed_control.num_final_steps = 1 # keep the step size until the end
+
+    # Newton solver: if a step fails, stop early and retry with a smaller step in p
+    embed_control.handle_exceptions = true
+    # for one power of ten more generation, the first Newton update is about four times too large. Hence, damp_initial has to
+    # be adjusted, if the step size in p is changed.
+    embed_control.damp_initial = 0.25
+    embed_control.damp_growth = 3.0
+    embed_control.maxiters = 25
+
+    # before each step: set the generation and the Newton tolerance. The intermediate solutions are only used as initial guesses, hence a loose tolerance is sufficient.
+    # The last step uses the original tolerance.
+    embed_control.pre = function (sol, p)
+        data.λ2 = log_embedding(p; nonlinear_steps)
+        if p ≈ 1.0
+            embed_control.abstol = control.abstol
+        else
+            embed_control.abstol = 2.0e-3
+        end
+        return nothing
+    end
+
+    # after each step: save the solution. VoronoiFVM uses it as initial guess for the next step
+    pLast = 0.0
+    solLast = inival
+    embed_control.post = function (sol, oldsol, p, Δp)
+        pLast = p
+        solLast = copy(sol)
+        return nothing
+    end
+
+    VoronoiFVM.solve(ctsys.fvmsys; inival, control = embed_control, embed = [0.0, 1.0])
+
+    # with handle_exceptions = true, the embedding may return before reaching p = 1
+    if !(pLast ≈ 1.0)
+        error("The generation could not be turned on completely, embedding stopped at p = $(pLast) < 1. Try to adjust Newton control parameters.")
+    end
+
+    data.λ2 = 1.0
+
+    return solLast
+end
+
+"""
+$(TYPEDSIGNATURES)
+
 Final steps of both equilibrium approaches, starting from the equilibrium solution `sol` of the full system:
-switch to `OutOfEquilibrium`, slowly turn on the generation (if present) via the parameter ``\\lambda_2``
+switch to `OutOfEquilibrium`, slowly turn on the generation (if present), see [`_solve_generation_embedded`](@ref),
 and restore the homogeneous Neumann conditions of the ionic and trap carriers. Returns the solution.
 """
 function _finalize_equilibrium!(ctsys::System, sol, control)
 
     data = ctsys.fvmsys.physics.data
-    inival = sol
 
     # set now calculationType to OutOfEquilibrium for further calculations
     data.calculationType = OutOfEquilibrium
 
-    ## Loop for generation
+    ## turn on the generation
     if data.generationModel != GenerationNone
 
         ## this flag is needed, when the user e.g. defines customized contactVoltageFunctions. Set it to false at the beginning
@@ -128,23 +191,7 @@ function _finalize_equilibrium!(ctsys::System, sol, control)
         ## to fix it in this loop, since we have no applied bias. Otherwise we get convergence errors
         _set_ionic_trap_boundary!(ctsys, 1.0e30)
 
-        # these values are needed for putting the generation slightly on
-        I = collect(20:-1:0.0)
-        LAMBDA = 10 .^ (-I)
-
-        for istep in 1:(length(I) - 1)
-
-            ## turn slowly generation on
-            data.λ2 = LAMBDA[istep + 1]
-
-            if control.verbose == "n"
-                println("increase generation with λ2 = $(data.λ2)")
-            end
-
-            sol = VoronoiFVM.solve(ctsys.fvmsys, inival = inival, control = control)
-            inival = sol
-
-        end # generation loop
+        sol = _solve_generation_embedded(ctsys, sol, control)
 
     end
 
@@ -164,7 +211,8 @@ end
 $(TYPEDSIGNATURES)
 
 If Newton does not converge from ψ0 directly, solve the Poisson-only system via VoronoiFVM embedding (homotopy):
-the space charge is scaled with p ∈ [0, 1], p = 0: linear Poisson, p = 1: full problem.
+the space charge is scaled logarithmically with p ∈ [0, 1] (see [`log_embedding`](@ref)),
+p = 0: linear Poisson, p = 1: full problem.
 Same idea as the λ1 loop for the full system, but with adaptive step size control. Returns the solution at p = 1.
 """
 function _poisson_solve_embedded(ctsys, psi0Vector, control)
@@ -175,12 +223,19 @@ function _poisson_solve_embedded(ctsys, psi0Vector, control)
     ipsi = 1
 
     embed_control = deepcopy(control) # original control unchanged for full system solves
-    embed_control.handle_exceptions = true # failed Newton solve -> smaller step in p
-    embed_control.Δp = 0.01     # initial step in p, small enough to avoid failed first steps (e.g. Ex103)
-    embed_control.Δp_grow = 10.0 # step growth after successful steps: 0.01, 0.11, 1 (if Δu_opt does not limit)
-    embed_control.Δp_min = 1.0e-6
-    embed_control.damp_initial = 1.0
+
+    # step size control in p: since the space charge is scaled logarithmically (see log_embedding), equal steps
+    # in p increase it by a constant factor. Smaller steps are more robust, larger steps need fewer solves.
+    embed_control.Δp = 0.1
+    embed_control.Δp_max = 0.1
+    embed_control.Δp_min = 1.0e-3
+    embed_control.Δp_grow = 1.5 # lets Δp grow back to Δp_max after a failed step
     embed_control.Δu_opt = 0.5  # max. desired change of ψ (V) per step in p
+
+    # Newton solver: no damping. If a step fails, stop early and retry with a smaller step in p
+    embed_control.handle_exceptions = true
+    embed_control.damp_initial = 1.0
+    embed_control.maxiters = 25
 
     # default in VoronoiFVM: delta = (system, u, v, t, Δt) -> norm(system, u - v, Inf) (all species)
     # measure Δu only on ψ
