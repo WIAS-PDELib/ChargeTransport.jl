@@ -441,3 +441,43 @@ $(TYPEDSIGNATURES)
 No interface model in the Poisson-only system.
 """
 poisson_breaction!(f, u, bnode, data, ::Type{InterfaceNone}) = nothing
+##########################################################
+##########################################################
+
+"""
+$(TYPEDSIGNATURES)
+Generic operator to save the projected gradient of electric potential
+(for system with standard Schottky contacts). Note that this currently
+only working in one dimension!
+"""
+function generic_operator!(f, u, fvmsys, data)
+
+    barrierLoweringInfo = fvmsys.physics.data.barrierLoweringInfo
+
+    return _barrierLoweringGradient!(f, u, fvmsys, barrierLoweringInfo.idx, barrierLoweringInfo.ipsiStandard, barrierLoweringInfo.ipsiGrad)
+
+end
+
+"""
+$(TYPEDSIGNATURES)
+Core of [`generic_operator!`](@ref). Sets the boundary species `ipsiGrad`, which stores the projected gradient
+of the potential ``\\psi_\\mathrm{R}`` (species `ipsiStandard`) at the two end points of the one-dimensional grid,
+
+``\\nabla_{\\boldsymbol{\\nu}} \\psi_\\mathrm{R} = \\partial_{\\nu} \\psi_\\mathrm{R}``
+
+by one-sided finite differences. The indices `idx` of the species in the global solution vector
+are passed explicitly, so that the function can also be used for the reduced system of
+`poissonOnly = true`, where the species are numbered differently.
+"""
+function _barrierLoweringGradient!(f, u, fvmsys, idx, ipsiStandard, ipsiGrad)
+
+    f .= 0
+
+    coord = fvmsys.grid[Coordinates]
+    n = length(coord)
+
+    f[idx[ipsiGrad, 1]] = u[idx[ipsiGrad, 1]] - (-1) * (u[idx[ipsiStandard, 2]] - u[idx[ipsiStandard, 1]]) / (coord[2] - coord[1])
+    f[idx[ipsiGrad, n]] = u[idx[ipsiGrad, n]] - (u[idx[ipsiStandard, n]] - u[idx[ipsiStandard, n - 1]]) / (coord[n] - coord[n - 1])
+    return
+
+end

@@ -1,82 +1,5 @@
 ##########################################################
 ##########################################################
-
-"""
-$(TYPEDSIGNATURES)
-Master storage! function. This is the function which enters VoronoiFVM and hands over
-a storage term, if we consider transient problem.
-"""
-storage!(f, u, node, data) = storage!(f, u, node, data, data.modelType)
-
-storage!(f, u, node, data, ::Type{Stationary}) = emptyFunction()
-
-
-storage!(f, u, node, data, ::Type{Transient}) = storage!(f, u, node, data, data.calculationType)
-
-storage!(f, u, node, data, ::Type{InEquilibrium}) = emptyFunction()
-"""
-$(TYPEDSIGNATURES)
-The storage term for time-dependent problems.
-Currently, for the time-dependent current densities the implicit Euler scheme is used.
-Hence, we have
-``f[n_\\alpha] =  z_\\alpha  q ∂_t n_\\alpha``
-and for the electrostatic potential
-``f[ψ] = 0``.
-"""
-function storage!(f, u, node, data, ::Type{OutOfEquilibrium})
-
-    params = data.params
-    ipsi = data.index_psi
-    q = data.constants.q
-
-    for icc in data.electricCarrierList       # Array{Int64, 1}
-
-        icc = data.chargeCarrierList[icc] # get correct index in chargeCarrierList
-        ncc = get_density!(u, node, data, icc)
-        f[icc] = q * params.chargeNumbers[icc] * ncc
-
-    end
-
-    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
-        # Here we do not need to check, if carrier is present in a specific region.
-        # This is directly handled by VoronoiFVM.
-        icc = iicc.ionicCarrier           # species number chosen by user
-        icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-        ncc = get_density!(u, node, data, icc)
-        f[icc] = q * params.chargeNumbers[icc] * ncc
-    end
-    for iicc in data.trapCarrierList
-        icc = iicc.trapCarrier            # species number chosen by user
-        icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-        ncc = get_density!(u, node, data, icc)
-        f[icc] = q * params.chargeNumbers[icc] * ncc
-    end
-
-    f[ipsi] = 0.0
-
-    return
-
-end
-
-
-function DensityProduct(f, u, node, data)
-
-    # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
-    iphin = data.bulkRecombination.iphin
-    iphip = data.bulkRecombination.iphip
-
-    # based on user index and regularity of solution quantities or integers are used and depicted here
-    iphin = data.chargeCarrierList[iphin]
-    iphip = data.chargeCarrierList[iphip]
-
-    return f[1] = get_density!(u, node, data, iphin) * get_density!(u, node, data, iphip)
-
-end
-
-##########################################################
-##########################################################
 """
 $(TYPEDSIGNATURES)
 Master flux functions which enters VoronoiFVM. Flux discretization scheme is chosen in two steps. First, we need
@@ -274,57 +197,6 @@ function chargeCarrierFlux!(f, u, edge, data, icc, ::Type{ExcessChemicalPotentia
 
 end
 
-# Reconstructing the concentration gradients
-function ConcentrationGradient(f, u, edge, data)
-
-    # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
-    iphin = data.bulkRecombination.iphin
-    iphip = data.bulkRecombination.iphip
-
-    # based on user index and regularity of solution quantities or integers are used and depicted here
-    iphin = data.chargeCarrierList[iphin]
-    iphip = data.chargeCarrierList[iphip]
-
-    nnk, nnl = get_density!(u, edge, data, iphin)
-    npk, npl = get_density!(u, edge, data, iphip)
-
-    f[iphin] = - data.params.chargeNumbers[iphin] * (nnl - nnk)
-    f[iphip] = - data.params.chargeNumbers[iphip] * (npl - npk)
-    return
-
-end
-
-# The excess chemical potential flux discretization scheme without force term for postprocessing
-function ExcessChemicalPotentialDiffusive(f, u, edge, data)
-
-    params = data.params
-    paramsnodal = data.paramsnodal
-
-    for icc in data.chargeCarrierList
-
-        nodek = edge.node[1]   # left node
-        nodel = edge.node[2]   # right node
-        ireg = edge.region
-        (; k_B, q) = data.constants
-
-        j0 = (k_B * params.temperature / q) * params.mobility[icc, ireg]
-
-        bandEdgeDiff = paramsnodal.bandEdgeEnergy[icc, nodel] - paramsnodal.bandEdgeEnergy[icc, nodek]
-
-        etak, etal = etaFunction!(u, edge, data, icc)
-
-        Q = params.chargeNumbers[icc] * ((- bandEdgeDiff) / (k_B * params.temperature)) + (etal - etak) - log(data.F[icc](etal)) + log(data.F[icc](etak))
-        bp, bm = fbernoulli_pm(Q)
-
-        ncck, nccl = get_density!(u, edge, data, icc)
-
-        f[icc] = - params.chargeNumbers[icc] * q * j0 * (bm * nccl - bp * ncck)
-
-    end
-
-    return
-end
-
 # The excess chemical potential flux scheme for
 # possible space-dependent DOS and band-edge energies. For these parameters the discretization scheme is modified.
 function chargeCarrierFlux!(f, u, edge, data, icc, ::Type{ExcessChemicalPotentialGraded})
@@ -508,3 +380,12 @@ function chargeCarrierFlux!(f, u, edge, data, icc, ::Type{GeneralizedSG})
     return
 
 end
+
+##########################################################
+##########################################################
+"""
+$(TYPEDSIGNATURES)
+Master bflux! function. This is the function which enters VoronoiFVM and hands over
+for each boundary the flux within the boundary.
+"""
+bflux!(f, u, bedge, data) = emptyFunction()
