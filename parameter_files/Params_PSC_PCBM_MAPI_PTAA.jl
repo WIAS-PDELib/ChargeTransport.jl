@@ -3,6 +3,12 @@
 
 # representing PCBM | MAPI | PTAA with Schottky contacts (Ag on PCBM, ITO on PTAA)
 
+"""
+Parameter set for the perovskite solar cell PCBM | MAPI | PTAA with Schottky contacts, based on Krückemeier et al.,
+Advanced Energy Materials 11, 2003489 (2021), see [10.1002/aenm.202003489](https://doi.org/10.1002/aenm.202003489).
+
+The corresponding [`Params`](@ref) are created with `Params(p)` for an instance `p` of this struct.
+"""
 @kwdef struct Params_PSC_PCBM_MAPI_PTAA
 
     #####################################################################

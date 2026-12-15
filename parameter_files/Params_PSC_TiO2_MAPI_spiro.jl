@@ -1,6 +1,11 @@
 # Default parameters of Ionmonger (https://github.com/PerovskiteSCModelling/IonMonger)
 # representing TiO2 | MAPI | spiro-OMeTAD
 
+"""
+Parameter set for the perovskite solar cell TiO2 | MAPI | spiro-OMeTAD, i.e. the default parameters of [IonMonger](https://github.com/PerovskiteSCModelling/IonMonger).
+
+The corresponding [`Params`](@ref) are created with `Params(p)` for an instance `p` of this struct.
+"""
 @kwdef struct Params_PSC_TiO2_MAPI_spiro
 
     #####################################################################

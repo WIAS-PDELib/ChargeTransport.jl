@@ -131,7 +131,6 @@ calculated via
 
 ``n_{\\alpha, 0}= N_\\alpha \\mathcal{F}_\\alpha \\Bigl( - z_\\alpha/ U_T (E_c - E_\\alpha) - \\phi_S) / q \\Bigr). ``
 """
-
 function breaction!(f, u, bnode, data, ::Type{SchottkyContact})
 
     params = data.params
@@ -178,7 +177,6 @@ For electrons and holes we assume the following (Ohmic)
 
 `` \\varphi_{\\alpha} = U``.
 """
-
 function breaction!(f, u, bnode, data, ::Type{MixedOhmicSchottkyContact})
 
     iphin = data.bulkRecombination.iphin # integer index of φ_n
@@ -320,7 +318,6 @@ Equivalently, in terms of surface state density,
 
 ``Q_{ss}^{'} = q N_{ss}^{'} ``.
 """
-
 function breaction!(f, u, bnode, data, ::Type{GateContact})
 
     params = data.params

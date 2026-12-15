@@ -1,6 +1,11 @@
 # Parameters are taken from WIAS-TeSCA (Two-dimensional semiconductor analysis package)
 # WIAS-Publication: https://www.wias-berlin.de/publications/wias-publ/run.jsp?template=abstract&type=TechReport&year=2016&number=14
 
+"""
+Parameter set for a silicon MOSFET, taken from WIAS-TeSCA, see `Ex205_MOSFET`.
+
+The corresponding [`Params`](@ref) are created with `Params(p)` for an instance `p` of this struct.
+"""
 @kwdef struct Params_MOSFET_Si
 
     # physical constants

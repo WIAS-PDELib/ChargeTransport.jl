@@ -1,3 +1,7 @@
+"""
+Simulation of charge transport in semiconductors. The drift-diffusion equations are discretized with the
+Voronoi finite volume method as implemented in [VoronoiFVM.jl](https://github.com/WIAS-PDELib/VoronoiFVM.jl).
+"""
 module ChargeTransport
 # for @compat
 using Compat: @compat

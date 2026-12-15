@@ -9,6 +9,9 @@ const TrapFunctionSet = Union{
     typeof(FermiDiracMinusOne),
     GaussFermiFunctionSet,
 }
+"""
+Set of all statistics functions which can be assigned to a charge carrier via `data.F`.
+"""
 const StandardFuncSet = Union{
     typeof(Boltzmann), typeof(Blakemore), typeof(FermiDiracMinusOne),
     typeof(FermiDiracOneHalfBednarczyk), typeof(FermiDiracOneHalfTeSCA), typeof(FermiDiracZero),
@@ -31,10 +34,23 @@ const QType = Union{
 ############      Quasi Fermi potentials      ############
 
 
+"""
+$(TYPEDEF)
+
+Abstract type for continuous quasi Fermi potentials across interior interfaces (default).
+"""
 abstract type ContQF end
 
+"""
+$(TYPEDEF)
+
+Abstract type for quasi Fermi potentials which may be discontinuous across interior interfaces.
+"""
 abstract type DiscontQF end
 
+"""
+Possible types for the regularity of the quasi Fermi potentials at interior interfaces.
+"""
 QFModelType = Union{Type{ContQF}, Type{DiscontQF}}
 
 ##########################################################
@@ -59,8 +75,19 @@ and the electric potential.
 """
 abstract type MixedOhmicSchottkyContact end
 
+"""
+$(TYPEDEF)
+
+Abstract type for Schottky contacts with barrier lowering due to the image force as outer boundary model.
+This model is only implemented in 1D and needs to be chosen at both contacts.
+"""
 abstract type SchottkyBarrierLowering end
 
+"""
+$(TYPEDEF)
+
+Abstract type for gate contacts as outer boundary model. The gate is separated from the semiconductor by an oxide layer, which results in a Robin condition for the electric potential and no-flux conditions for the charge carriers.
+"""
 abstract type GateContact end
 
 ############    inner boundary conditions     ############
@@ -97,8 +124,19 @@ const BoundaryModelType = Union{OuterBoundaryModelType, InterfaceModelType}
 ##########################################################
 ##########################################################
 
+"""
+$(TYPEDEF)
+
+Abstract type for ohmic contacts with a Dirichlet condition for the electric potential (default).
+Chosen via `data.ohmicContactModel`.
+"""
 abstract type OhmicContactDirichlet end
 
+"""
+$(TYPEDEF)
+
+Abstract type for ohmic contacts, where charge neutrality at the contact is imposed via a penalty approach. Chosen via `data.ohmicContactModel`.
+"""
 abstract type OhmicContactRobin  end
 
 """
@@ -172,6 +210,12 @@ vol. 121, pp. 637–670, 2012.
 abstract type DiffusionEnhanced end
 
 
+"""
+$(TYPEDEF)
+
+Abstract type for a diffusion enhanced flux discretization with modified drift term, see also
+[`DiffusionEnhanced`](@ref).
+"""
 abstract type DiffusionEnhancedModifiedDrift end
 
 

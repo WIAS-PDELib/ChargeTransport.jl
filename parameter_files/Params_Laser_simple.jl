@@ -1,4 +1,9 @@
 # Parameters for a simple laser simulation
+"""
+Parameter set for a simple laser structure with five layers, see `Ex204_Laser_simple`.
+
+The corresponding [`Params`](@ref) are created with `Params(p)` for an instance `p` of this struct.
+"""
 @kwdef struct Params_Laser_simple
 
     #####################################################################

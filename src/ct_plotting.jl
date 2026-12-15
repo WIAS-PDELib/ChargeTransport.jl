@@ -5,7 +5,6 @@ The description for electrons and holes are predefined. If one wishes to extend 
 e.g. mobile ionic carriers or traps, this can be done within the main file.
 
 """
-
 function set_plotting_labels(data)
 
     label_energy = Matrix{LaTeXString}(undef, 2, data.params.numberOfCarriers) # band-edge energies and potential
@@ -123,6 +122,11 @@ function plot_densities!(visualizer, ctsys, solution, title, label_density, ; pl
     return nothing
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Deprecated, please use [`plot_densities!`](@ref) with a `GridVisualizer`.
+"""
 function plot_densities(Plotter, ctsys, solution, title, label_density, ; plotGridpoints = false)
     @warn "plot_densities() is deprecated, please use plot_densities!() with a GridVisualizer"
 
@@ -146,7 +150,6 @@ One input parameter is the boolean plotGridpoints which makes it possible to plo
 which indicate where the nodes are located.
 
 """
-
 function plot_energies!(visualizer, ctsys, solution, title, label_energy; plotGridpoints = false)
 
     grid = ctsys.fvmsys.grid
@@ -314,6 +317,11 @@ function plot_energies!(visualizer, ctsys, solution, title, label_energy; plotGr
     return nothing
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Deprecated, please use [`plot_energies!`](@ref) with a `GridVisualizer`.
+"""
 function plot_energies(Plotter, ctsys, solution, title, label_energy, ; plotGridpoints = false)
     @warn "plot_energies() is deprecated, please use plot_energies!() with a GridVisualizer"
 
@@ -407,6 +415,11 @@ function plot_energies!(visualizer, ctsys, label_BEE)
     return nothing
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Deprecated, please use [`plot_energies!`](@ref) with a `GridVisualizer`.
+"""
 function plot_energies(Plotter, ctsys, label_BEE)
     @warn "plot_energies() is deprecated, please use plot_energies!() with a GridVisualizer"
 
@@ -505,6 +518,11 @@ function plot_doping!(visualizer, ctsys, label_density)
     return nothing
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Deprecated, please use [`plot_doping!`](@ref) with a `GridVisualizer`.
+"""
 function plot_doping(Plotter, ctsys, label_density)
     @warn "plot_doping() is deprecated, please use plot_doping!() with a GridVisualizer"
 
@@ -517,7 +535,6 @@ end
 """
 Plot doping for nodal dependent doping.
 """
-
 function plot_doping!(visualizer, g::ExtendableGrid, paramsnodal::ParamsNodal)
 
     coord = g[Coordinates]
@@ -543,6 +560,11 @@ function plot_doping!(visualizer, g::ExtendableGrid, paramsnodal::ParamsNodal)
 
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Deprecated, please use [`plot_doping!`](@ref) with a `GridVisualizer`.
+"""
 function plot_doping(Plotter, g::ExtendableGrid, paramsnodal::ParamsNodal)
     @warn "plot_doping() is deprecated, please use plot_doping!() with a GridVisualizer"
 
@@ -583,6 +605,11 @@ function plot_electroNeutralSolutionBoltzmann!(visualizer, grid, psi0; plotGridp
     return nothing
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Deprecated, please use [`plot_electroNeutralSolutionBoltzmann!`](@ref) with a `GridVisualizer`.
+"""
 function plot_electroNeutralSolutionBoltzmann(Plotter, grid, psi0; plotGridpoints = false)
     @warn "plot_electroNeutralSolutionBoltzmann() is deprecated, please use plot_electroNeutralSolutionBoltzmann!() with a GridVisualizer"
 
@@ -725,6 +752,11 @@ function plot_solution!(visualizer, ctsys, solution, title, label_solution; plot
 
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Deprecated, please use [`plot_solution!`](@ref) with a `GridVisualizer`.
+"""
 function plot_solution(Plotter, ctsys, solution, title, label_solution; plotGridpoints = false)
     @warn "plot_solution() is deprecated, please use plot_solution!() with a GridVisualizer"
 
@@ -763,11 +795,16 @@ function plot_IV!(visualizer, biasValues, IV, title, ; plotGridpoints = false)
     return nothing
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Deprecated, please use [`plot_IV!`](@ref) with a `GridVisualizer`.
+"""
 function plot_IV(Plotter, biasValues, IV, title, ; plotGridpoints = false)
     @warn "plot_IV() is deprecated, please use plot_IV!() with a GridVisualizer"
 
     vis = GridVisualizer(Plotter = Plotter)
-    plot_IV!(visualizer, biasValues, IV, title, ; plotGridpoints)
+    plot_IV!(vis, biasValues, IV, title, ; plotGridpoints)
 
     return reveal(vis)
 end
