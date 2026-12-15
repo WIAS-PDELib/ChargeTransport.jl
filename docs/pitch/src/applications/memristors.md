@@ -1,0 +1,22 @@
+# Memristors
+
+In a memristor, the resistance depends on the voltage applied before. In the MoS₂ devices considered here, this is caused by charged defects that slowly move through the material.
+
+!!! note "Planned"
+    **Device:** a MoS₂ layer between two metal contacts, with a picture
+
+    **Model**
+    - carriers: electrons, holes, mobile ions and, optionally, immobile traps
+    - boundary: Schottky contacts, with or without barrier lowering
+    - time-dependent voltage cycle
+
+    **Important lines of code**
+    - `enable_ionic_carrier!` for the mobile defects
+    - `enable_trap_carrier!` for the traps
+    - `SchottkyBarrierLowering` as contact type
+
+    **Result:** I-V curve with hysteresis, and the effect of barrier lowering and traps
+
+    **Examples:** Ex107 (ions, barrier lowering), Ex110 (ions, traps, barrier lowering)
+
+More details: [Carriers and densities](../model/carriers.md), [Boundary and interface conditions](../model/boundary.md)

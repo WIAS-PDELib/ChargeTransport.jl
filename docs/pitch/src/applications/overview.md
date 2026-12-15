@@ -1,0 +1,16 @@
+# Overview
+
+`ChargeTransport.jl` is not limited to one type of device. Each application below combines different parts of the mathematical model:
+
+| Application | Dimension | Special features |
+|:---|:---:|:---|
+| [Perovskite solar cells](perovskite_solar_cells.md) | 1D, 2D, 3D | photogeneration, mobile ions, textured interfaces |
+| [Memristors](memristors.md) | 1D | mobile ions, traps, Schottky barrier lowering |
+| [MOSFET](mosfet.md) | 2D | gate contact, four contacts |
+| [Laser](laser.md) | 2D | stimulated recombination, coupling to an optical mode |
+
+Each page has the same structure: the device, its equations and boundary conditions, the important lines of code, and a result.
+
+!!! note "Planned"
+    - a small picture of each device
+    - a list of all example files, including those without an own page, such as the PIN diodes (Ex101, Ex102) and the non-dimensional examples (Ex109, Ex203)
