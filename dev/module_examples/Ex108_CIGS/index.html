@@ -29,7 +29,7 @@ function initialize_pin_grid(refinementfactor, h_ndoping, h_pdoping_left, h_pdop
     coord = glue(coord, coord_pdoping_right)
 
     return coord
-end</code></pre><p>supported Plotters are GLMakie and PythonPlot you can set verbose also to true to display some solver information</p><pre><code class="language-julia hljs">function main(; n = 3, Plotter = nothing, verbose = false, test = false)
+end</code></pre><p>supported Plotters are GLMakie and PythonPlot you can set verbose also to true to display some solver information</p><pre><code class="language-julia hljs">function main(; n = 3, Plotter = nothing, verbose = false, test = false, poissonOnly = true)
 
     ################################################################################
     if test == false
@@ -277,7 +277,9 @@ end</code></pre><p>supported Plotters are GLMakie and PythonPlot you can set ver
     ################################################################################
 
     # solve thermodynamic equilibrium and update initial guess
-    solution = equilibrium_solve!(ctsys, control = control)
+    # There are two ways to calculate the equilibrium: poissonOnly = true (default) solves only the Poisson equation for vanishing quasi Fermi potentials
+    # poissonOnly = false solves the full system.
+    solution = equilibrium_solve!(ctsys; control, poissonOnly)
     inival = solution
 
     if Plotter !== nothing
@@ -317,7 +319,7 @@ end</code></pre><p>supported Plotters are GLMakie and PythonPlot you can set ver
         end
 
         # solve time step problems with timestep Δt
-        solution = solve(ctsys, inival = inival, control = control)
+        solution = solve(ctsys; inival, control)
         inival = solution
 
         # save IV data
@@ -380,7 +382,8 @@ end #  main
 function test()
     testval = 1.3561479172035813
 
-    return main(test = true) ≈ testval
+    return main(test = true) ≈ testval &amp;&amp;
+        main(test = true, poissonOnly = false) ≈ testval
 end
 
 if test == false
@@ -388,4 +391,4 @@ if test == false
 end
 
 
-end # module</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../Ex107_MoS2_withIons_BarrierLowering/">« MoS2 with moving defects and Schottky Barrier Lowering.</a><a class="docs-footer-nextpage" href="../Ex109_PSC_NonDimensional/">Nondimensionalized perovskite solar cell. »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 16:46">Tuesday 15 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+end # module</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../Ex107_MoS2_withIons_BarrierLowering/">« MoS2 with moving defects and Schottky Barrier Lowering.</a><a class="docs-footer-nextpage" href="../Ex109_PSC_NonDimensional/">Nondimensionalized perovskite solar cell. »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 16:57">Tuesday 15 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

@@ -10,7 +10,7 @@ function main(;
         n = 6, Plotter = nothing,                   # supported Plotters are GLMakie and PythonPlot
         verbose = false, test = false,
         parameter_set = Params_PSC_PCBM_MAPI_Pedot, # choose the parameter set
-        vacancyEnergyCalculation = true,            # assume the vacancy energy level is either given or not
+        vacancyEnergyCalculation = true             # assume the vacancy energy level is either given or not
     )
 
     ################################################################################
@@ -185,7 +185,7 @@ function main(;
 
     # energyDigits sets the resolution of the ionic energies (3: 1 meV, default 4: 0.1 meV).
     # We use 3 here to stay consistent with previous versions; check the density error with verboseEnergy = true.
-    solution = equilibrium_solve!(ctsys, control = control, vacancyEnergyCalculation = vacancyEnergyCalculation, energyDigits = 3)
+    solution = equilibrium_solve!(ctsys; control, vacancyEnergyCalculation, energyDigits = 3)
     inival = solution
 
     if test == false
@@ -201,7 +201,7 @@ function main(;
     control.Δt = 5.0e-2
     control.Δt_grow = 1.03
     # calculation of solution
-    sol = ChargeTransport.solve(ctsys, inival = inival, times = (0.0, tend), control = control)
+    sol = ChargeTransport.solve(ctsys; inival, times = (0.0, tend), control)
 
     tvalues = sol.t
     number_tsteps = length(tvalues)
@@ -290,8 +290,9 @@ end # main
 
 function test()
     testval = -0.5965444263524541; testvalvacancyEnergyCalculation = -0.5966729068541846
-    return main(test = true, vacancyEnergyCalculation = true) ≈ testval &amp;&amp; main(test = true, vacancyEnergyCalculation = false) ≈ testvalvacancyEnergyCalculation
+    return main(test = true, vacancyEnergyCalculation = true) ≈ testval &amp;&amp;
+        main(test = true, vacancyEnergyCalculation = false) ≈ testvalvacancyEnergyCalculation
 end
 
 
-end # module</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../Ex105_PSC_gradedFlux/">« Three-layer PSC device with graded interfaces &amp; Ohmic contacts (1D).</a><a class="docs-footer-nextpage" href="../Ex107_MoS2_withIons_BarrierLowering/">MoS2 with moving defects and Schottky Barrier Lowering. »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 16:46">Tuesday 15 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+end # module</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../Ex105_PSC_gradedFlux/">« Three-layer PSC device with graded interfaces &amp; Ohmic contacts (1D).</a><a class="docs-footer-nextpage" href="../Ex107_MoS2_withIons_BarrierLowering/">MoS2 with moving defects and Schottky Barrier Lowering. »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 16:57">Tuesday 15 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

@@ -16,7 +16,7 @@ using LaTeXStrings
 
 # supported Plotters are GLMakie and PythonPlot
 # you can set verbose also to true to display some solver information
-function main(; Plotter = nothing, verbose = false, test = false, unknown_storage = :sparse)
+function main(; Plotter = nothing, verbose = false, test = false, unknown_storage = :sparse, poissonOnly = true)
 
     # unit factors and constants
     @local_unitfactors μm cm s ns V K ps
@@ -222,7 +222,9 @@ function main(; Plotter = nothing, verbose = false, test = false, unknown_storag
     ################################################################################
 
     ## calculate equilibrium solution and as initial guess
-    solution = equilibrium_solve!(ctsys, control = control)
+    ## There are two ways to calculate the equilibrium: poissonOnly = true (default) solves only the Poisson equation for vanishing quasi Fermi potentials
+    ## poissonOnly = false solves the full system.
+    solution = equilibrium_solve!(ctsys; control, poissonOnly)
     inival = solution
 
     if Plotter !== nothing
@@ -256,7 +258,7 @@ function main(; Plotter = nothing, verbose = false, test = false, unknown_storag
         ## set non equilibrium boundary conditions
         set_contact!(ctsys, bregionAcceptor, Δu = Δu)
 
-        solution = solve(ctsys; inival = inival, control = control)
+        solution = solve(ctsys; inival, control)
         inival .= solution
 
         ## get IV curve
@@ -291,7 +293,9 @@ end #  main
 
 function test()
     testval = 1.4676876548796856
-    return main(test = true, unknown_storage = :dense) ≈ testval && main(test = true, unknown_storage = :sparse) ≈ testval
+    return main(test = true, unknown_storage = :dense) ≈ testval &&
+        main(test = true, unknown_storage = :sparse) ≈ testval &&
+        main(test = true, poissonOnly = false) ≈ testval
 end
 
 if test == false

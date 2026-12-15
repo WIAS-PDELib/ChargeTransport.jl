@@ -40,7 +40,7 @@ end
 
 # supported Plotters are GLMakie and PythonPlot
 # you can set verbose also to true to display some solver information
-function main(; n = 3, Plotter = nothing, verbose = false, test = false)
+function main(; n = 3, Plotter = nothing, verbose = false, test = false, poissonOnly = true)
 
     ################################################################################
     if test == false
@@ -294,7 +294,9 @@ function main(; n = 3, Plotter = nothing, verbose = false, test = false)
     ################################################################################
 
     ## solve thermodynamic equilibrium and update initial guess
-    solution = equilibrium_solve!(ctsys, control = control)
+    ## There are two ways to calculate the equilibrium: poissonOnly = true (default) solves only the Poisson equation for vanishing quasi Fermi potentials
+    ## poissonOnly = false solves the full system.
+    solution = equilibrium_solve!(ctsys; control, poissonOnly)
     inival = solution
 
     if Plotter !== nothing
@@ -334,7 +336,7 @@ function main(; n = 3, Plotter = nothing, verbose = false, test = false)
         end
 
         ## solve time step problems with timestep Δt
-        solution = solve(ctsys, inival = inival, control = control)
+        solution = solve(ctsys; inival, control)
         inival = solution
 
         ## save IV data
@@ -397,7 +399,8 @@ end #  main
 function test()
     testval = 1.3561479172035813
 
-    return main(test = true) ≈ testval
+    return main(test = true) ≈ testval &&
+        main(test = true, poissonOnly = false) ≈ testval
 end
 
 if test == false
