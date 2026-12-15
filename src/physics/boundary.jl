@@ -15,7 +15,6 @@ zeroVoltage(t) = 0.0
 $(TYPEDSIGNATURES)
 Master breaction! function. This is the function which enters VoronoiFVM and hands over
 for each boundary the chosen boundary model.
-
 """
 breaction!(f, u, bnode, data) = breaction!(f, u, bnode, data, data.boundaryType[bnode.region])
 
@@ -55,52 +54,11 @@ function breaction!(f, u, bnode, data, ::Type{OhmicContactRobin})
 
     ipsi = data.index_psi
 
-    # electrons and holes entering right hand-side for BC of ipsi
-    for icc in data.electricCarrierList         # Array{Int64, 1}
-
-        icc = data.chargeCarrierList[icc]  # Array{QType, 1}
-        ncc = get_density!(u, bnode, data, icc)
-
-        # subtract doping
-        f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * (params.bDoping[icc, bnode.region])
-        # add charge carrier
-        f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc
-
-    end
-
-    # if ionic carriers are present
-    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
-        # add ionic carriers only in defined regions (otherwise get NaN error)
-        if bnode.cellregions[1] ∈ iicc.regions    # bnode.cellregions = [bnode.region, 0] for outer boundary.
-            icc = iicc.ionicCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            ncc = get_density!(u, bnode, data, icc)
-
-            # subtract doping
-            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * (params.bDoping[icc, bnode.region])
-            # add charge carrier
-            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc
-
-        end
-
-    end
-    # if trap carriers are present
-    for iicc in data.trapCarrierList
-        # add trap carriers only in defined regions (otherwise get NaN error)
-        if bnode.cellregions[1] ∈ iicc.regions    # bnode.cellregions = [bnode.region, 0] for outer boundary.
-            icc = iicc.trapCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            ncc = get_density!(u, bnode, data, icc)
-
-            # subtract doping
-            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * (params.bDoping[icc, bnode.region])
-            # add charge carrier
-            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc
-
-        end
-    end
+    # carrier densities defined as function to take into account different usages (e.g. full system or poissonOnly = true)
+    # Here: full system, from the solution u at the boundary node.
+    carrierDensity = icc -> get_density!(u, bnode, data, icc)
+    # add Σ z_α (n_α - C_α) with boundary doping, over electrons, holes and the ions and traps present in the adjacent region
+    f[ipsi] = _space_charge(carrierDensity, bnode, data, f[ipsi])
 
     f[ipsi] = f[ipsi] - paramsnodal.doping[bnode.index]
     f[ipsi] = - data.λ1 * 1 / tiny_penalty_value * data.constants.q * f[ipsi]
@@ -134,7 +92,6 @@ where ``C_\\alpha`` corresponds to some doping w.r.t. the species ``\\alpha``.
 The boundary conditions for electrons and holes are dirichlet conditions, where
 
 `` \\varphi_{\\alpha} = U.```
-
 """
 function breaction!(f, u, bnode, data, ::Type{OhmicContactDirichlet})
 
@@ -173,7 +130,6 @@ where ``v_{\\alpha}`` can be treated as a surface recombination mechanism and is
 calculated via
 
 ``n_{\\alpha, 0}= N_\\alpha \\mathcal{F}_\\alpha \\Bigl( - z_\\alpha/ U_T (E_c - E_\\alpha) - \\phi_S) / q \\Bigr). ``
-
 """
 
 function breaction!(f, u, bnode, data, ::Type{SchottkyContact})
@@ -375,4 +331,153 @@ function breaction!(f, u, bnode, data, ::Type{GateContact})
     f[ipsi] = (params.dielectricConstantOxideGate[bnode.region] / params.thicknessOxideGate[bnode.region]) * (u[ipsi] - params.contactVoltage[bnode.region]) - params.surfaceChargeDensityGate[bnode.region]
 
     return
+end
+
+#########################################################################################
+# Boundary conditions for the Poisson-only equilibrium system (poissonOnly = true)
+#########################################################################################
+
+"""
+$(TYPEDSIGNATURES)
+Master `breaction!` function for the Poisson-only equilibrium system (`poissonOnly = true`).
+
+In this reduced system the electrostatic potential ``\\psi`` is the only unknown (`u[1]`).
+All quasi Fermi potentials are fixed to ``\\varphi_\\alpha = 0``, which is the equilibrium case.
+"""
+poisson_breaction!(f, u, bnode, data) = poisson_breaction!(f, u, bnode, data, data.boundaryType[bnode.region])
+
+"""
+$(TYPEDSIGNATURES)
+Ohmic contact in the Poisson-only system. A Dirichlet condition
+
+``\\psi = \\psi_0``
+
+is imposed, where ``\\psi_0`` (`params.bψEQ`) is the equilibrium potential obtained from local
+charge neutrality at the contact.
+"""
+function poisson_breaction!(f, u, bnode, data, ::Type{OhmicContact})
+    ipsi = 1
+    boundary_dirichlet!(f, u, bnode, species = ipsi, region = bnode.region, value = data.params.bψEQ[bnode.region])
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Schottky contact in the Poisson-only system. A Dirichlet condition
+
+``\\psi = - (\\phi_S - E_c) / q``
+
+is imposed, where ``\\phi_S`` is the Schottky barrier and ``E_c`` the conduction band edge energy
+at the boundary.
+"""
+function poisson_breaction!(f, u, bnode, data, ::Type{SchottkyContact})
+    ipsi = 1
+    params = data.params
+    iphin = data.bulkRecombination.iphin
+    Ec = params.bBandEdgeEnergy[iphin, bnode.region]
+
+    boundary_dirichlet!(f, u, bnode, species = ipsi, region = bnode.region, value = (- (params.SchottkyBarrier[bnode.region] - Ec) / data.constants.q))
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Mixed Schottky-Ohmic contact in the Poisson-only system. The condition on ``\\psi`` is identical to the
+one of a [`SchottkyContact`](@ref).
+"""
+poisson_breaction!(f, u, bnode, data, ::Type{MixedOhmicSchottkyContact}) = poisson_breaction!(f, u, bnode, data, SchottkyContact)
+
+"""
+$(TYPEDSIGNATURES)
+Schottky contact with barrier lowering in the Poisson-only system.
+"""
+function poisson_breaction!(f, u, bnode, data, ::Type{SchottkyBarrierLowering})
+
+    ipsi = 1
+    ipsiStandard = 2
+    ipsiGrad = 3
+
+    params = data.params
+    q = data.constants.q
+    iphin = data.bulkRecombination.iphin
+    Ec = params.bBandEdgeEnergy[iphin, bnode.region]
+
+    if u[ipsiGrad] < 0
+        PsiS = sqrt(- q / (4 * pi * params.dielectricConstantImageForce[bnode.cellregions[1]]) * u[ipsiGrad])
+    else
+        PsiS = 0.0
+    end
+
+    f[ipsi] = 1 / tiny_penalty_value * (u[ipsiStandard] + (params.SchottkyBarrier[bnode.region] - Ec) / q)
+    f[ipsiStandard] = 1 / tiny_penalty_value * (u[ipsi] + (params.SchottkyBarrier[bnode.region] - Ec) / q - PsiS)
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Interface recombination in the Poisson-only system.
+"""
+poisson_breaction!(f, u, bnode, data, ::Type{InterfaceRecombination}) = nothing
+
+"""
+$(TYPEDSIGNATURES)
+Gate contact in the Poisson-only system. As in [`breaction!`](@ref) a Robin condition
+
+``\\varepsilon_\\mathrm{s} \\nabla \\psi \\cdot \\nu + \\frac{\\varepsilon_\\mathrm{ox}}{d_\\mathrm{ox}} (\\psi - U_G) = Q_{ss}``
+
+is applied to the electrostatic potential, with oxide permittivity ``\\varepsilon_\\mathrm{ox}``, oxide thickness
+``d_\\mathrm{ox}`` and surface charge density ``Q_{ss}``.
+"""
+function poisson_breaction!(f, u, bnode, data, ::Type{GateContact})
+    ipsi = 1
+    params = data.params
+    f[ipsi] = (params.dielectricConstantOxideGate[bnode.region] / params.thicknessOxideGate[bnode.region]) *
+        (u[ipsi] - params.contactVoltage[bnode.region]) - params.surfaceChargeDensityGate[bnode.region]
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+No interface model in the Poisson-only system.
+"""
+poisson_breaction!(f, u, bnode, data, ::Type{InterfaceNone}) = nothing
+##########################################################
+##########################################################
+
+"""
+$(TYPEDSIGNATURES)
+Generic operator to save the projected gradient of electric potential
+(for system with standard Schottky contacts). Note that this currently
+only working in one dimension!
+"""
+function generic_operator!(f, u, fvmsys, data)
+
+    barrierLoweringInfo = fvmsys.physics.data.barrierLoweringInfo
+
+    return _barrierLoweringGradient!(f, u, fvmsys, barrierLoweringInfo.idx, barrierLoweringInfo.ipsiStandard, barrierLoweringInfo.ipsiGrad)
+
+end
+
+"""
+$(TYPEDSIGNATURES)
+Core of [`generic_operator!`](@ref). Sets the boundary species `ipsiGrad`, which stores the projected gradient
+of the potential ``\\psi_\\mathrm{R}`` (species `ipsiStandard`) at the two end points of the one-dimensional grid,
+
+``\\nabla_{\\boldsymbol{\\nu}} \\psi_\\mathrm{R} = \\partial_{\\nu} \\psi_\\mathrm{R}``
+
+by one-sided finite differences. The indices `idx` of the species in the global solution vector
+are passed explicitly, so that the function can also be used for the reduced system of
+`poissonOnly = true`, where the species are numbered differently.
+"""
+function _barrierLoweringGradient!(f, u, fvmsys, idx, ipsiStandard, ipsiGrad)
+
+    f .= 0
+
+    coord = fvmsys.grid[Coordinates]
+    n = length(coord)
+
+    f[idx[ipsiGrad, 1]] = u[idx[ipsiGrad, 1]] - (-1) * (u[idx[ipsiStandard, 2]] - u[idx[ipsiStandard, 1]]) / (coord[2] - coord[1])
+    f[idx[ipsiGrad, n]] = u[idx[ipsiGrad, n]] - (u[idx[ipsiStandard, n]] - u[idx[ipsiStandard, n - 1]]) / (coord[n] - coord[n - 1])
+    return
+
 end

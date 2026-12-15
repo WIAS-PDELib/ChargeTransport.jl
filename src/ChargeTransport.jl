@@ -85,10 +85,13 @@ export BarrierLoweringOn, BarrierLoweringOff
 ##################################################################
 
 include("physics/density.jl")
-include("physics/boundary.jl")
-include("physics/reaction.jl")
+include("physics/storage.jl")
 include("physics/flux.jl")
+include("physics/reaction.jl")
 include("physics/recombination.jl")
+include("physics/generation.jl")
+include("physics/boundary.jl")
+include("physics/postprocessing.jl")
 
 export get_BEE, get_DOS, etaFunction, get_density
 export breaction!, bstorage!, reaction!, storage!, flux!
@@ -121,6 +124,7 @@ export gridplot
 export set_contact!
 export compute_open_circuit_voltage
 export electroNeutralSolution
+export electroNeutralSolutionBisection
 export show_params, show_paramsoptical, trap_density
 export get_current_val, charge_density, integrated_density
 

@@ -18,7 +18,13 @@ the Physical Society. Section A 65 (1952), pp. 460–461.
 
 """
 function Blakemore(x::Real, γ::Real)
-    return 1 / (exp(-x) + γ)
+    if x >= 0
+        # classical Blakemore
+        return 1 / (exp(-x) + γ)
+    else
+        # if x << 0: exp(-x) = Inf. Hence use equivalent form exp(x)/(1 + γ exp(x))
+        return exp(x) / (1 + γ * exp(x))
+    end
 end
 
 
@@ -120,7 +126,7 @@ end
 """
 $(TYPEDEF)
 
-Struct containing information for numerical integration of Gauss-Fermi integral. 
+Struct containing information for numerical integration of Gauss-Fermi integral.
 Can be constructed automatically from ctsys.data using constructGaussFermiSimpson13(data, itrap::Int64).
 """
 # Approximate Gauss-Fermi integral using Simpsons rule

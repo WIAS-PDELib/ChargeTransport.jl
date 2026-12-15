@@ -1,82 +1,5 @@
 ##########################################################
 ##########################################################
-
-"""
-$(TYPEDSIGNATURES)
-Master storage! function. This is the function which enters VoronoiFVM and hands over
-a storage term, if we consider transient problem.
-"""
-storage!(f, u, node, data) = storage!(f, u, node, data, data.modelType)
-
-storage!(f, u, node, data, ::Type{Stationary}) = emptyFunction()
-
-
-storage!(f, u, node, data, ::Type{Transient}) = storage!(f, u, node, data, data.calculationType)
-
-storage!(f, u, node, data, ::Type{InEquilibrium}) = emptyFunction()
-"""
-$(TYPEDSIGNATURES)
-The storage term for time-dependent problems.
-Currently, for the time-dependent current densities the implicit Euler scheme is used.
-Hence, we have
-``f[n_\\alpha] =  z_\\alpha  q ∂_t n_\\alpha``
-and for the electrostatic potential
-``f[ψ] = 0``.
-"""
-function storage!(f, u, node, data, ::Type{OutOfEquilibrium})
-
-    params = data.params
-    ipsi = data.index_psi
-    q = data.constants.q
-
-    for icc in data.electricCarrierList       # Array{Int64, 1}
-
-        icc = data.chargeCarrierList[icc] # get correct index in chargeCarrierList
-        ncc = get_density!(u, node, data, icc)
-        f[icc] = q * params.chargeNumbers[icc] * ncc
-
-    end
-
-    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
-        # Here we do not need to check, if carrier is present in a specific region.
-        # This is directly handled by VoronoiFVM.
-        icc = iicc.ionicCarrier           # species number chosen by user
-        icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-        ncc = get_density!(u, node, data, icc)
-        f[icc] = q * params.chargeNumbers[icc] * ncc
-    end
-    for iicc in data.trapCarrierList
-        icc = iicc.trapCarrier            # species number chosen by user
-        icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-        ncc = get_density!(u, node, data, icc)
-        f[icc] = q * params.chargeNumbers[icc] * ncc
-    end
-
-    f[ipsi] = 0.0
-
-    return
-
-end
-
-
-function DensityProduct(f, u, node, data)
-
-    # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
-    iphin = data.bulkRecombination.iphin
-    iphip = data.bulkRecombination.iphip
-
-    # based on user index and regularity of solution quantities or integers are used and depicted here
-    iphin = data.chargeCarrierList[iphin]
-    iphip = data.chargeCarrierList[iphip]
-
-    return f[1] = get_density!(u, node, data, iphin) * get_density!(u, node, data, iphip)
-
-end
-
-##########################################################
-##########################################################
 """
 $(TYPEDSIGNATURES)
 Master flux functions which enters VoronoiFVM. Flux discretization scheme is chosen in two steps. First, we need
@@ -87,13 +10,22 @@ which the user chose for each charge carrier. For the displacement flux we use a
 flux!(f, u, edge, data) = flux!(f, u, edge, data, data.calculationType)
 
 
-# Finite difference discretization of the displacement flux.
-function displacementFlux!(f, u, edge, data)
+"""
+$(TYPEDSIGNATURES)
+Finite difference discretization of the displacement flux (left-hand side of the Poisson equation)
+for the electrostatic potential stored at index `ipsi` of the solution vector,
+
+``f[\\psi] = - \\varepsilon_\\mathrm{s} (\\psi_l - \\psi_k),``
+
+where ``\\varepsilon_\\mathrm{s}`` is the dielectric constant of the edge, i.e. the sum of the regional value and
+the mean of the nodal values at both edge nodes. This function is the shared core of
+[`displacementFlux!`](@ref) and [`poisson_flux!`](@ref), which only differ in the index of the potential.
+"""
+function _displacementFlux!(f, u, edge, data, ipsi)
 
     params = data.params
     paramsnodal = data.paramsnodal
 
-    ipsi = data.index_psi
     nodel = edge.node[2]   # left node
     nodek = edge.node[1]   # right node
     ireg = edge.region
@@ -103,13 +35,46 @@ function displacementFlux!(f, u, edge, data)
     dielConst = params.dielectricConstant[ireg] + (paramsnodal.dielectricConstant[nodel] + paramsnodal.dielectricConstant[nodek]) / 2
     f[ipsi] = - dielConst * dpsi
 
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Displacement flux of the full system, with `ipsi` defaulting to the index of the electrostatic potential `data.index_psi`.
+If Schottky barrier lowering is active, the same flux is additionally assembled for the auxiliary potential
+``\\psi_\\mathrm{R}`` (index `data.barrierLoweringInfo.ipsiStandard`), which solves the Poisson equation
+with standard Schottky contacts and the same space charge density.
+"""
+function displacementFlux!(f, u, edge, data, ipsi = data.index_psi)
+
+    _displacementFlux!(f, u, edge, data, ipsi)
+
     if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn # additional Poisson in case of Barrier Lowering
-        ipsiStandard = data.barrierLoweringInfo.ipsiStandard
-        f[ipsiStandard] = - dielConst * (u[ipsiStandard, 2] - u[ipsiStandard, 1])
+        _displacementFlux!(f, u, edge, data, data.barrierLoweringInfo.ipsiStandard)
     end
 
     return
 
+end
+
+"""
+$(TYPEDSIGNATURES)
+Flux for the Poisson-only equilibrium system (`poissonOnly = true`), which only consists of the displacement flux.
+The electrostatic potential is the first unknown (`ipsi = 1`). With Schottky barrier lowering, the auxiliary
+potential ``\\psi_\\mathrm{R}`` is the second unknown (`ipsiStandard = 2`) and obtains the same flux.
+"""
+function poisson_flux!(f, u, edge, data)
+
+    ipsi = 1
+    ipsiStandard = 2
+
+    _displacementFlux!(f, u, edge, data, ipsi)
+
+    if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn
+        _displacementFlux!(f, u, edge, data, ipsiStandard)
+    end
+
+    return
 end
 
 
@@ -230,57 +195,6 @@ function chargeCarrierFlux!(f, u, edge, data, icc, ::Type{ExcessChemicalPotentia
 
     return
 
-end
-
-# Reconstructing the concentration gradients
-function ConcentrationGradient(f, u, edge, data)
-
-    # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
-    iphin = data.bulkRecombination.iphin
-    iphip = data.bulkRecombination.iphip
-
-    # based on user index and regularity of solution quantities or integers are used and depicted here
-    iphin = data.chargeCarrierList[iphin]
-    iphip = data.chargeCarrierList[iphip]
-
-    nnk, nnl = get_density!(u, edge, data, iphin)
-    npk, npl = get_density!(u, edge, data, iphip)
-
-    f[iphin] = - data.params.chargeNumbers[iphin] * (nnl - nnk)
-    f[iphip] = - data.params.chargeNumbers[iphip] * (npl - npk)
-    return
-
-end
-
-# The excess chemical potential flux discretization scheme without force term for postprocessing
-function ExcessChemicalPotentialDiffusive(f, u, edge, data)
-
-    params = data.params
-    paramsnodal = data.paramsnodal
-
-    for icc in data.chargeCarrierList
-
-        nodek = edge.node[1]   # left node
-        nodel = edge.node[2]   # right node
-        ireg = edge.region
-        (; k_B, q) = data.constants
-
-        j0 = (k_B * params.temperature / q) * params.mobility[icc, ireg]
-
-        bandEdgeDiff = paramsnodal.bandEdgeEnergy[icc, nodel] - paramsnodal.bandEdgeEnergy[icc, nodek]
-
-        etak, etal = etaFunction!(u, edge, data, icc)
-
-        Q = params.chargeNumbers[icc] * ((- bandEdgeDiff) / (k_B * params.temperature)) + (etal - etak) - log(data.F[icc](etal)) + log(data.F[icc](etak))
-        bp, bm = fbernoulli_pm(Q)
-
-        ncck, nccl = get_density!(u, edge, data, icc)
-
-        f[icc] = - params.chargeNumbers[icc] * q * j0 * (bm * nccl - bp * ncck)
-
-    end
-
-    return
 end
 
 # The excess chemical potential flux scheme for
@@ -466,3 +380,12 @@ function chargeCarrierFlux!(f, u, edge, data, icc, ::Type{GeneralizedSG})
     return
 
 end
+
+##########################################################
+##########################################################
+"""
+$(TYPEDSIGNATURES)
+Master bflux! function. This is the function which enters VoronoiFVM and hands over
+for each boundary the flux within the boundary.
+"""
+bflux!(f, u, bedge, data) = emptyFunction()

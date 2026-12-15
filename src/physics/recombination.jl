@@ -1,53 +1,12 @@
-# ##########################################################
-# recombination kernels for calculating recombination currents
-# ##########################################################
+##########################################################
+# recombination and trap capture/escape in the bulk
+##########################################################
 
-
-function SRRecombination!(f, u, bnode, data)
-
-    params = data.params
-
-    # indices (∈ IN) of electron and hole quasi Fermi potentials specified by user (passed through recombination)
-    iphin = data.bulkRecombination.iphin # integer index of φ_n
-    iphip = data.bulkRecombination.iphip # integer index of φ_p
-
-    n = get_density!(u, bnode, data, iphin)
-    p = get_density!(u, bnode, data, iphip)
-
-    (; k_B, q) = data.constants
-
-
-    exponentialTerm = exp((q * u[iphin] - q * u[iphip]) / (k_B * params.temperature))
-    excessDensTerm = n * p * (1.0 - exponentialTerm)
-
-    if params.recombinationSRHvelocity[iphip, bnode.region] ≈ 0.0
-        vp = 1.0e30
-    else
-        vp = 1.0 / params.recombinationSRHvelocity[iphip, bnode.region]
-    end
-
-    if params.recombinationSRHvelocity[iphin, bnode.region] ≈ 0.0
-        vn = 1.0e30
-    else
-        vn = 1.0 / params.recombinationSRHvelocity[iphin, bnode.region]
-    end
-
-    kernelSRH = 1.0 / (vp * (n + params.bRecombinationSRHTrapDensity[iphin, bnode.region]) + vn * (p + params.bRecombinationSRHTrapDensity[iphip, bnode.region]))
-
-    for icc in data.electricCarrierList
-        icc = data.chargeCarrierList[icc]
-        f[icc] = q * params.chargeNumbers[icc] * kernelSRH * excessDensTerm
-    end
-
-    return
-end
-
-function SRHRecombination!(f, u, node, data)
+function addRecombination!(f, u, node, data)
 
     params = data.params
     ireg = node.region
-    (; k_B, q) = data.constants
-
+    (; q, k_B) = data.constants
 
     # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
     iphin = data.bulkRecombination.iphin
@@ -68,25 +27,28 @@ function SRHRecombination!(f, u, node, data)
     exponentialTerm = exp((q * u[iphin] - q * u[iphip]) / (k_B * data.params.temperature))
     excessDensTerm = n * p * (1.0 - exponentialTerm)
 
+    # calculate recombination kernel. If user adjusted Auger, radiative or SRH recombination,
+    # they are set to 0. Hence, adding them here, has no influence since we simply add by 0.0.
+    kernelRad = params.recombinationRadiative[ireg]
+    kernelAuger = (params.recombinationAuger[iphin, ireg] * n + params.recombinationAuger[iphip, ireg] * p)
     kernelSRH = params.prefactor_SRH / (taup * (n + n0) + taun * (p + p0))
+    kernel = kernelRad + kernelAuger + kernelSRH
+
     ###########################################################
     ####       right-hand side of continuity equations     ####
     ####       for φ_n and φ_p (bipolar reaction)          ####
     ###########################################################
-    f[iphin] = q * params.chargeNumbers[iphin] * kernelSRH * excessDensTerm
-    f[iphip] = q * params.chargeNumbers[iphip] * kernelSRH * excessDensTerm
-
-    return
-
+    f[iphin] = q * params.chargeNumbers[iphin] * kernel * excessDensTerm
+    f[iphip] = q * params.chargeNumbers[iphip] * kernel * excessDensTerm
+    return nothing
 end
 
-
-function RadiativeRecombination!(f, u, node, data)
+function StimulatedRecombination(u, node, data)
 
     params = data.params
+    paramsoptical = data.paramsoptical
     ireg = node.region
-    (; k_B, q) = data.constants
-
+    (; k_B, q, Planck_constant) = data.constants
 
     # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
     iphin = data.bulkRecombination.iphin
@@ -95,37 +57,76 @@ function RadiativeRecombination!(f, u, node, data)
     # based on user index and regularity of solution quantities or integers are used and depicted here
     iphin = data.chargeCarrierList[iphin]
     iphip = data.chargeCarrierList[iphip]
+    ipsi = data.index_psi
 
     n = get_density!(u, node, data, iphin)
     p = get_density!(u, node, data, iphip)
 
-    exponentialTerm = exp((q * u[iphin] - q * u[iphip]) / (k_B * data.params.temperature))
-    excessDensTerm = n * p * (1.0 - exponentialTerm)
+    hbar = Planck_constant / (2 * pi)
+    c0 = 299_792_458
+    k0 = 2 * pi / paramsoptical.laserWavelength
+    ω0 = k0 * c0
+    kBT = k_B * params.temperature
 
-    # calculate recombination kernel. If user adjusted Auger, radiative or SRH recombination,
-    # they are set to 0. Hence, adding them here, has no influence since we simply add by 0.0.
-    kernelRad = params.recombinationRadiative[ireg]
-    ###########################################################
-    ####       right-hand side of continuity equations     ####
-    ####       for φ_n and φ_p (bipolar reaction)          ####
-    ###########################################################
-    f[iphin] = q * params.chargeNumbers[iphin] * kernelRad * excessDensTerm
-    f[iphip] = q * params.chargeNumbers[iphip] * kernelRad * excessDensTerm
+    Ec = get_BEE!(iphin, node, data)
+    Ev = get_BEE!(iphip, node, data)
 
-    return
+    n0 = paramsoptical.refractiveIndex_0[ireg]
+    nd = paramsoptical.refractiveIndex_d[ireg]
+    γn = paramsoptical.refractiveIndex_γ[ireg]
+
+    g0 = paramsoptical.gain_0[ireg]
+
+    eValue = paramsoptical.eigenvalues[1]
+    beta = sqrt(-eValue)
+    eVector = paramsoptical.eigenvectors[node.index, 1]
+
+    power = paramsoptical.power
+    expTerm1 = exp((-q * u[iphin] - Ec + q * u[ipsi]) / kBT)
+    expTerm2 = exp((Ev + q * u[iphip] - q * u[ipsi]) / kBT)
+    expTerm3 = exp(((-q * (u[iphin] - u[iphip])) - (hbar * ω0)) / kBT) - 1
+    gainDenominator = (1 + expTerm1) * (1 + expTerm2)
+    gain = (g0 / gainDenominator) * expTerm3
+
+    refractive = n0 - (nd * ((n + p) / 2))^γn
+    RstimValue = ((refractive * gain) / (hbar * ω0)) * power * (((abs.(eVector)) .^ 2) / (real(beta) / k0))
+
+    return RstimValue
 
 end
 
-function Photogeneration!(f, u, node, data)
 
-    generationTerm = generation(data, node, data.generationModel)
+function addStimulatedRecombination!(f, u, node, data, ::Type{LaserModelOff})
+    return nothing
+end
 
-    for icc in data.electricCarrierList
-        icc = data.chargeCarrierList[icc] # based on user index and regularity of solution quantities or integers are used and depicted here
-        f[icc] = data.constants.q * data.params.chargeNumbers[icc] * generationTerm
-    end
+function addStimulatedRecombination!(f, u, node, data, ::Type{LaserModelOn})
 
-    return
+    params = data.params
+    q = data.constants.q
+
+    # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
+    iphin = data.bulkRecombination.iphin
+    iphip = data.bulkRecombination.iphip
+
+    # calculate stimulatedRecombination
+    stimulatedRecombination = StimulatedRecombination(u, node, data)
+
+    f[iphin] = f[iphin] + q * params.chargeNumbers[iphin] * stimulatedRecombination
+    f[iphip] = f[iphip] + q * params.chargeNumbers[iphip] * stimulatedRecombination
+
+    return nothing
+end
+
+
+"""
+$(SIGNATURES)
+Compute trap densities for a given trap energy.
+[Currently, only done for the Boltzmann statistics and for region dependent parameters.]
+"""
+function trap_density(icc, ireg, params, Et, constants)
+
+    return params.densityOfStates[icc, ireg] * exp(params.chargeNumbers[icc] * (params.bandEdgeEnergy[icc, ireg] - Et) / (constants.k_B * params.temperature))
 end
 
 """

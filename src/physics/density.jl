@@ -97,7 +97,7 @@ function etaFunction!(u, node::VoronoiFVM.Node, data, icc)
 
     E = data.tempBEE1[icc]
 
-    return data.params.chargeNumbers[icc] / (data.constants.k_B * data.params.temperature) * ((u[icc] - u[data.index_psi]) * data.constants.q + E)
+    return etaFunction(u[data.index_psi], u[icc], data.params.temperature, E, data.params.chargeNumbers[icc], data.constants)
 
 end
 
@@ -112,7 +112,7 @@ function etaFunction!(u, bnode::VoronoiFVM.BNode, data, icc) # bnode.index refer
     get_BEE!(icc, bnode::VoronoiFVM.BNode, data)
     E = data.tempBEE1[icc]
 
-    return data.params.chargeNumbers[icc] / (data.constants.k_B * data.params.temperature) * ((u[icc] - u[data.index_psi]) * data.constants.q + E)
+    return etaFunction(u[data.index_psi], u[icc], data.params.temperature, E, data.params.chargeNumbers[icc], data.constants)
 end
 
 
@@ -147,7 +147,7 @@ function etaFunction(sol, ireg::Int, ctsys, icc::QType)
     solcc = view(sol[icc, :], subgrid(grid, [ireg]))
     solpsi = view(sol[data.index_psi, :], subgrid(grid, [ireg]))
 
-    return @. data.params.chargeNumbers[icc] / (data.constants.k_B * data.params.temperature) * ((solcc - solpsi) * data.constants.q + Ecc)
+    return etaFunction(solpsi, solcc, data.params.temperature, Ecc, data.params.chargeNumbers[icc], data.constants)
 end
 
 
@@ -175,7 +175,6 @@ end
 $(TYPEDSIGNATURES)
 
 For given potentials, compute corresponding densities for interior nodes.
-
 """
 function get_density!(u, node::VoronoiFVM.Node, data, icc)
 
@@ -193,7 +192,6 @@ end
 $(TYPEDSIGNATURES)
 
 For given potentials, compute corresponding densities for interior nodes.
-
 """
 function get_density!(u, bnode::VoronoiFVM.BNode, data, icc)
 
@@ -212,7 +210,6 @@ end
 $(TYPEDSIGNATURES)
 
 For given potentials, compute corresponding densities for edges.
-
 """
 function get_density!(u, edge::VoronoiFVM.Edge, data, icc)
 
@@ -234,7 +231,6 @@ $(TYPEDSIGNATURES)
 
 For given potentials, compute corresponding densities for given interior region corresponding
 to a homogeneous set of parameters.
-
 """
 function get_density(sol, ireg::Int, ctsys, icc::QType)
 
@@ -253,7 +249,6 @@ $(TYPEDSIGNATURES)
 
 The densities for given potentials  ``\\varphi_\\alpha``
 and ``\\psi``
-
 """
 function get_density(sol, data, icc, ireg, ; inode)
 
@@ -264,4 +259,91 @@ function get_density(sol, data, icc, ireg, ; inode)
     eta = etaFunction(sol[data.index_psi, inode], sol[icc, inode], data.params.temperature, E, z, data.constants)
 
     return N .* data.F[icc].(eta)
+end
+
+##########################################################
+##########################################################
+
+# Doping of the charge carrier icc for an interior node, a boundary node or a cell region, see _space_charge.
+_doping(icc, node::VoronoiFVM.Node, data) = data.params.doping[icc, node.region]
+_doping(icc, bnode::VoronoiFVM.BNode, data) = data.params.bDoping[icc, bnode.region]
+_doping(icc, ireg::Integer, data) = data.params.doping[icc, ireg]
+
+# Cell region, in which the presence of ionic and trap carriers is checked, see _space_charge.
+_cellregion(node::VoronoiFVM.Node) = node.region
+_cellregion(bnode::VoronoiFVM.BNode) = bnode.cellregions[1] # adjacent cell region: bnode.cellregions = [bnode.region, 0] for outer boundary
+_cellregion(ireg::Integer) = ireg
+
+"""
+$(TYPEDSIGNATURES)
+
+Sum over all charge carriers ``\\alpha`` for the right-hand side of the Poisson equation (space charge density),
+added to `start`:
+
+``\\text{start} + \\sum_\\alpha z_\\alpha (n_\\alpha - C_\\alpha).``
+
+Electrons and holes are present in all regions, ionic and trap carriers only in their regions.
+The density ``n_\\alpha`` is given by `carrierDensity(icc)`. The doping ``C_\\alpha`` and the region are taken
+from `node`, which is an interior node, a boundary node or a cell region number (as in [`get_DOS!`](@ref)).
+`start` also fixes the number type of the sum, which is needed for the automatic differentiation in VoronoiFVM.
+The nodal doping and the prefactor are added by the calling functions.
+"""
+function _space_charge(carrierDensity, node, data, start)
+
+    z = data.params.chargeNumbers
+    ireg = _cellregion(node)
+    rho = start # space charge ρ
+
+    for icc in data.electricCarrierList # Array{Int64, 1}
+        icc = data.chargeCarrierList[icc] # Array{QType, 1}
+        rho = rho - z[icc] * _doping(icc, node, data) # subtract doping
+        rho = rho + z[icc] * carrierDensity(icc) # add charge carrier
+    end
+
+    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
+        # add ionic carriers only in defined regions (otherwise get NaN error)
+        if ireg ∈ iicc.regions
+            icc = data.chargeCarrierList[iicc.ionicCarrier] # find correct index within chargeCarrierList
+            rho = rho - z[icc] * _doping(icc, node, data)
+            rho = rho + z[icc] * carrierDensity(icc)
+        end
+    end
+
+    for iicc in data.trapCarrierList # ∈ Array{TrapCarrier, 1}
+        # add trap carriers only in defined regions (otherwise get NaN error)
+        if ireg ∈ iicc.regions
+            icc = data.chargeCarrierList[iicc.trapCarrier] # find correct index within chargeCarrierList
+            rho = rho - z[icc] * _doping(icc, node, data)
+            rho = rho + z[icc] * carrierDensity(icc)
+        end
+    end
+
+    return rho
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Density of the charge carrier `icc` for the electrostatic potential `psi` and vanishing quasi Fermi potential,
+as used in the equilibrium calculation:
+
+``n_\\alpha = N_\\alpha \\mathcal{F}_\\alpha \\Bigl( \\frac{z_\\alpha}{k_B T} (E_\\alpha - q \\psi) \\Bigr),``
+
+with density of states `N` and band-edge energy `E`.
+"""
+function _equilibrium_density(psi, N, E, icc, data)
+    eta = etaFunction(psi, 0.0, data.params.temperature, E, data.params.chargeNumbers[icc], data.constants)
+    return N * data.F[icc](eta)
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Same as [`_equilibrium_density`](@ref) for an interior node, where the density of states and the band-edge energy
+include the nodal values.
+"""
+function _equilibrium_density!(psi, node::VoronoiFVM.Node, data, icc)
+    get_DOS!(icc, node, data) # density of states
+    get_BEE!(icc, node, data) # band edge energies
+    return _equilibrium_density(psi, data.tempDOS1[icc], data.tempBEE1[icc], icc, data)
 end

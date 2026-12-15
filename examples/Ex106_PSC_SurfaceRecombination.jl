@@ -19,7 +19,7 @@ function main(;
         n = 6, Plotter = nothing,                   # supported Plotters are GLMakie and PythonPlot
         verbose = false, test = false,
         parameter_set = Params_PSC_PCBM_MAPI_Pedot, # choose the parameter set
-        vacancyEnergyCalculation = true,            # assume the vacancy energy level is either given or not
+        vacancyEnergyCalculation = true             # assume the vacancy energy level is either given or not
     )
 
     ################################################################################
@@ -197,7 +197,7 @@ function main(;
 
     ## energyDigits sets the resolution of the ionic energies (3: 1 meV, default 4: 0.1 meV).
     ## We use 3 here to stay consistent with previous versions; check the density error with verboseEnergy = true.
-    solution = equilibrium_solve!(ctsys, control = control, vacancyEnergyCalculation = vacancyEnergyCalculation, energyDigits = 3)
+    solution = equilibrium_solve!(ctsys; control, vacancyEnergyCalculation, energyDigits = 3)
     inival = solution
 
     if test == false
@@ -213,7 +213,7 @@ function main(;
     control.Δt = 5.0e-2
     control.Δt_grow = 1.03
     ## calculation of solution
-    sol = ChargeTransport.solve(ctsys, inival = inival, times = (0.0, tend), control = control)
+    sol = ChargeTransport.solve(ctsys; inival, times = (0.0, tend), control)
 
     tvalues = sol.t
     number_tsteps = length(tvalues)
@@ -302,7 +302,8 @@ end # main
 
 function test()
     testval = -0.5965444263524541; testvalvacancyEnergyCalculation = -0.5966729068541846
-    return main(test = true, vacancyEnergyCalculation = true) ≈ testval && main(test = true, vacancyEnergyCalculation = false) ≈ testvalvacancyEnergyCalculation
+    return main(test = true, vacancyEnergyCalculation = true) ≈ testval &&
+        main(test = true, vacancyEnergyCalculation = false) ≈ testvalvacancyEnergyCalculation
 end
 
 

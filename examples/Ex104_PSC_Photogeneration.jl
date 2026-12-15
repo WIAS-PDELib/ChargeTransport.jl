@@ -29,6 +29,7 @@ function main(;
         ########################
         userdefinedGeneration = false,              # you can choose between predefined and user-defined generation profiles
         vacancyEnergyCalculation = true,            # assume the vacancy energy level is either given or not
+        poissonOnly = true
     )
 
     @local_unitfactors μm cm s ns V K ps Hz W m
@@ -256,7 +257,9 @@ function main(;
     ## calculate equilibrium solution and as initial guess
     ## energyDigits sets the resolution of the ionic energies (3: 1 meV, default 4: 0.1 meV).
     ## We use 3 here to stay consistent with previous versions; check the density error with verboseEnergy = true.
-    solution = equilibrium_solve!(ctsys, control = control, vacancyEnergyCalculation = vacancyEnergyCalculation, energyDigits = 3)
+    ## There are two ways to calculate the equilibrium: poissonOnly = true (default) solves only the Poisson equation for vanishing quasi Fermi potentials
+    ## poissonOnly = false solves the full system.
+    solution = equilibrium_solve!(ctsys; control, vacancyEnergyCalculation, energyDigits = 3, poissonOnly)
     inival = solution
     solutionEQ = inival
 
@@ -285,7 +288,7 @@ function main(;
     ctsys.fvmsys.boundary_factors[p.iphia, p.bregionJ2] = 0.0
     ctsys.fvmsys.boundary_values[p.iphia, p.bregionJ2] = 0.0
 
-    sol = solve(ctsys, inival = inival, times = (0.0, tend), control = control)
+    sol = solve(ctsys; inival, times = (0.0, tend), control)
 
     if Plotter !== nothing
         tsol = sol(tend)
@@ -304,7 +307,7 @@ function main(;
     end
     ################################################################################
     inivalReverse = sol(tend)
-    solReverse = solve(ctsys, inival = inivalReverse, times = (tend, 2 * tend), control = control)
+    solReverse = solve(ctsys; inival = inivalReverse, times = (tend, 2 * tend), control)
 
     if test == false
         println("*** done\n")
@@ -502,7 +505,12 @@ end #  main
 
 function test()
     testval = -1.043650206468409; testvalvacancyEnergyCalculation = -1.046195159158462
-    return main(test = true, vacancyEnergyCalculation = true) ≈ testval && main(test = true, vacancyEnergyCalculation = false) ≈ testvalvacancyEnergyCalculation && main(test = true, userdefinedGeneration = true) ≈ testval
+    return main(test = true, vacancyEnergyCalculation = true) ≈ testval &&
+        main(test = true, vacancyEnergyCalculation = false) ≈ testvalvacancyEnergyCalculation &&
+        main(test = true, userdefinedGeneration = true) ≈ testval &&
+        main(test = true, vacancyEnergyCalculation = true, poissonOnly = false) ≈ testval &&
+        main(test = true, vacancyEnergyCalculation = false, poissonOnly = false) ≈ testvalvacancyEnergyCalculation &&
+        main(test = true, userdefinedGeneration = true, poissonOnly = false) ≈ testval
 end
 
 end # module
