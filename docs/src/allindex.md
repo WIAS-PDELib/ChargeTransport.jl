@@ -14,7 +14,7 @@ Order=[:function]
 ## Constants, Types and Constructors
 ```@autodocs
 Modules = [ChargeTransport]
-Order=[:constant, :type]
+Order=[:module, :constant, :type]
 ```
 ## Methods
 ```@autodocs

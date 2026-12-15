@@ -1,9 +1,14 @@
 # Parameters from Thiesbrummel et al., nature energy, 2024
 # with data publication https://doi.org/10.25446/oxford.24359959
-# (https://github.com/barnesgroupICL/Driftfusion/blob/master/Input_files/pedotpss_mapi_pcbm.csv)
 
 # representing C60 | triple cation | PTAA
 
+"""
+Parameter set for the perovskite solar cell C60 | triple cation perovskite | PTAA, based on Thiesbrummel et al., Nature Energy (2024), with data publication
+[10.25446/oxford.24359959](https://doi.org/10.25446/oxford.24359959).
+
+The corresponding [`Params`](@ref) are created with `Params(p)` for an instance `p` of this struct.
+"""
 @kwdef struct Params_PSC_C60_TripleCation_PTAA
 
     #####################################################################

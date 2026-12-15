@@ -55,4 +55,7 @@ const unity_constants = Constants(
 )
 
 # Numerical parameters
+"""
+Small parameter ``\\delta``, whose inverse is used as penalty factor to impose boundary conditions.
+"""
 const tiny_penalty_value = 1.0e-10        # tiny penalty value

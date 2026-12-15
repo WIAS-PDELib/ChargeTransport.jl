@@ -32,7 +32,12 @@ function get_DOS!(icc::QType, edge::VoronoiFVM.Edge, data)
     return
 end
 
-# Calculate the DOS on a given interior region.
+"""
+$(TYPEDSIGNATURES)
+
+Effective density of states of carrier `icc` on all nodes of region `ireg`, i.e. the sum of the region and
+the node dependent values.
+"""
 function get_DOS(icc::QType, ireg::Int, ctsys)
 
     grid = ctsys.fvmsys.grid
@@ -74,7 +79,12 @@ function get_BEE!(icc::QType, edge::VoronoiFVM.Edge, data)
 
 end
 
-# Calculate the band-edge energy on a given interior region.
+"""
+$(TYPEDSIGNATURES)
+
+Band-edge energy of carrier `icc` on all nodes of region `ireg`, i.e. the sum of the region and the node
+dependent values.
+"""
 function get_BEE(icc::QType, ireg::Int, ctsys)
 
     grid = ctsys.fvmsys.grid
@@ -121,7 +131,6 @@ $(TYPEDSIGNATURES)
 
 The argument of the statistics function for edges.
 """
-
 function etaFunction!(u, edge::VoronoiFVM.Edge, data, icc)
 
     get_BEE!(icc, edge::VoronoiFVM.Edge, data)

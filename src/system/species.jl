@@ -100,7 +100,6 @@ Note that it is possible to use ions as well as ion vacancies.
 
 $(TYPEDFIELDS)
 """
-
 mutable struct IonicCarrier
 
     """
@@ -132,7 +131,6 @@ This struct along with all information necessary will be stored in an Array trap
 
 $(TYPEDFIELDS)
 """
-
 mutable struct TrapCarrier
 
     """
@@ -287,7 +285,6 @@ species, see the explanation in breaction!(args ..., ::Type{SchottkyBarrierLower
 further information.
 $(TYPEDFIELDS)
 """
-
 mutable struct BarrierLoweringSpecies
 
     """
@@ -314,7 +311,6 @@ mutable struct BarrierLoweringSpecies
     """
     This quantity is needed to define the generic operator.
     """
-
     idx::Union{VoronoiFVM.SparseSolutionIndices, LinearIndices{2, Tuple{Base.OneTo{Int64}, Base.OneTo{Int64}}}}
 
     BarrierLoweringSpecies() = new()

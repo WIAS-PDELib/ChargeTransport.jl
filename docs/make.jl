@@ -44,6 +44,7 @@ makedocs(
     doctest = true,
     authors = "D. Abdel, Z. Amer, P. Farrell, J. Fuhrmann, P. Jaap",
     repo = "https://github.com/WIAS-PDELib/ChargeTransport.jl",
+    format = Documenter.HTML(size_threshold_ignore = ["allindex.md"]), # this page contains all docstrings and exceeds the default size limit
     pages = [
         "Home" => "general.md",
         "Changelog" => "changes.md",

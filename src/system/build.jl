@@ -437,6 +437,11 @@ end
 ###########################################################
 ###########################################################
 
+"""
+$(TYPEDSIGNATURES)
+
+Print all region dependent parameters stored in `ctsys.data.params`.
+"""
 function show_params(ctsys::System)
 
     params = ctsys.data.params
@@ -448,6 +453,11 @@ function show_params(ctsys::System)
     return
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Print all optical parameters stored in `ctsys.data.paramsoptical`.
+"""
 function show_paramsoptical(ctsys::System)              # ZA: find command to shorten very long vectors in terminal output
 
     paramsoptical = ctsys.data.paramsoptical
@@ -473,10 +483,9 @@ end
 """
 $(TYPEDSIGNATURES)
 
-Master function which applies the voltage ``\\Delta u``at the
+Master function which applies the voltage ``\\Delta u`` at the
 boundary ibreg for the chosen contact model.
 """
-
 set_contact!(ctsys, ibreg, ; Δu) = __set_contact!(ctsys, ibreg, Δu, ctsys.data.boundaryType[ibreg])
 
 # For schottky contacts
@@ -532,21 +541,75 @@ end
 ###########################################################
 # Wrappers for methods of VoronoiFVM
 
+"""
+$(TYPEDSIGNATURES)
+
+Enable the species `ispecies` in the given `regions`. Wrapper for `VoronoiFVM.enable_species!`.
+"""
 enable_species!(ctsys::System, ispecies, regions) = VoronoiFVM.enable_species!(ctsys.fvmsys, ispecies, regions)
+"""
+$(TYPEDSIGNATURES)
+
+Enable the boundary species `ispecies` in the given boundary `regions`. Wrapper for
+`VoronoiFVM.enable_boundary_species!`.
+"""
 enable_boundary_species!(ctsys::System, ispecies, regions) = VoronoiFVM.enable_boundary_species!(ctsys.fvmsys, ispecies, regions)
 
+"""
+$(TYPEDSIGNATURES)
+
+Create a solution vector for the given system. Its entries need to be initialized by the user. Wrapper for
+`VoronoiFVM.unknowns`.
+"""
 unknowns(ctsys::System) = VoronoiFVM.unknowns(ctsys.fvmsys)
 
+"""
+$(TYPEDSIGNATURES)
+
+Solve the charge transport system. Wrapper for `VoronoiFVM.solve`, all keyword arguments are passed on, e.g.
+- `inival`: initial guess (stationary) or initial condition (transient)
+- `control`: solver parameters, see [`SolverControl`](@ref)
+- `times`: time interval, e.g. `(0.0, tend)`, for transient problems
+"""
 solve(ctsys::System; kwargs...) = VoronoiFVM.solve(ctsys.fvmsys; kwargs...)
 
 VoronoiFVM.TestFunctionFactory(ctsys::System) = VoronoiFVM.TestFunctionFactory(ctsys.fvmsys)
+"""
+$(TYPEDSIGNATURES)
+
+Calculate the contact currents of a time step of size `Δt` from `inival` to `solution` with help of the test function `tf`, see [`testfunction`](@ref).
+Wrapper for `VoronoiFVM.integrate`.
+"""
 integrate(ctsys::System, tf, solution, inival, Δt) = VoronoiFVM.integrate(ctsys.fvmsys, tf, solution, inival, Δt)
+"""
+$(TYPEDSIGNATURES)
+
+Calculate the contact currents of a stationary `solution` with help of the test function `tf`, see [`testfunction`](@ref).
+Wrapper for `VoronoiFVM.integrate`.
+"""
 integrate(ctsys::System, tf, solution) = VoronoiFVM.integrate(ctsys.fvmsys, tf, solution)
+"""
+$(TYPEDSIGNATURES)
+
+Integrate the function `F` with the signature of a reaction, e.g. [`SRHRecombination!`](@ref), for the solution `U`.
+Returns the integrals per species and region. Wrapper for `VoronoiFVM.integrate`.
+"""
 integrate(ctsys::System, F::Function, U; kwarges...) = VoronoiFVM.integrate(ctsys.fvmsys, F, U; kwarges...)
+"""
+$(TYPEDSIGNATURES)
+
+Create a test function, which is zero at the boundary regions `bc0` and one at the boundary regions `bc1`.
+It is used for calculating contact currents with [`integrate`](@ref). Wrapper for `VoronoiFVM.testfunction`.
+"""
 testfunction(factory::VoronoiFVM.TestFunctionFactory, bc0, bc1) = VoronoiFVM.testfunction(factory::VoronoiFVM.TestFunctionFactory, bc0, bc1)
 
 
 # Solver Control and Newton Control are the same
+"""
+$(TYPEDSIGNATURES)
+
+Same as [`SolverControl`](@ref).
+"""
 function NewtonControl()
 
     control = VoronoiFVM.SolverControl()
@@ -555,6 +618,11 @@ function NewtonControl()
     return control
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Create the solver parameters of VoronoiFVM, see `VoronoiFVM.SolverControl` for all fields. In contrast to the default of VoronoiFVM, `handle_exceptions` is set to `true`.
+"""
 function SolverControl()
 
     control = VoronoiFVM.SolverControl()
@@ -567,4 +635,9 @@ end
 
 # Wrappers for GridVisualize
 
+"""
+$(TYPEDSIGNATURES)
+
+Plot the grid with the given `Plotter`. Wrapper for `GridVisualize.gridplot`.
+"""
 gridplot(grid::ExtendableGrid; Plotter, kwargs...) = GridVisualize.gridplot(grid::ExtendableGrid; Plotter, kwargs...)

@@ -2,6 +2,12 @@
 # kernels for postprocessing, e.g. to calculate currents with integrate
 ##########################################################
 
+"""
+$(TYPEDSIGNATURES)
+
+Kernel for the product of electron and hole density ``n_n n_p``, stored in the first component of `f`.
+Can be used with [`integrate`](@ref).
+"""
 function DensityProduct(f, u, node, data)
 
     # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
@@ -17,6 +23,12 @@ function DensityProduct(f, u, node, data)
 end
 
 # Reconstructing the concentration gradients
+"""
+$(TYPEDSIGNATURES)
+
+Edge kernel for the density differences of electrons and holes between both nodes of an edge,
+multiplied by ``-z_\\alpha``. It is used for reconstructing concentration gradients.
+"""
 function ConcentrationGradient(f, u, edge, data)
 
     # indices (∈ IN) of electron and hole quasi Fermi potentials used by user (passed through recombination)
@@ -37,6 +49,12 @@ function ConcentrationGradient(f, u, edge, data)
 end
 
 # The excess chemical potential flux discretization scheme without force term for postprocessing
+"""
+$(TYPEDSIGNATURES)
+
+Excess chemical potential flux discretization without the contribution of the electric potential.
+It is used in postprocessing for extracting the diffusive part of the flux.
+"""
 function ExcessChemicalPotentialDiffusive(f, u, edge, data)
 
     params = data.params
@@ -71,6 +89,12 @@ end
 # ##########################################################
 
 
+"""
+$(TYPEDSIGNATURES)
+
+Boundary kernel for the surface recombination current of electrons and holes at interior interfaces.
+Can be used with [`integrate`](@ref) and the keyword `boundary = true`.
+"""
 function SRRecombination!(f, u, bnode, data)
 
     params = data.params
@@ -110,6 +134,12 @@ function SRRecombination!(f, u, bnode, data)
     return
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Kernel for the Shockley-Read-Hall recombination current of electrons and holes, e.g.
+`integrate(ctsys, SRHRecombination!, solution)` returns the contributions per species and region.
+"""
 function SRHRecombination!(f, u, node, data)
 
     params = data.params
@@ -149,6 +179,12 @@ function SRHRecombination!(f, u, node, data)
 end
 
 
+"""
+$(TYPEDSIGNATURES)
+
+Kernel for the radiative recombination current of electrons and holes, e.g.
+`integrate(ctsys, RadiativeRecombination!, solution)` returns the contributions per species and region.
+"""
 function RadiativeRecombination!(f, u, node, data)
 
     params = data.params
@@ -184,6 +220,12 @@ function RadiativeRecombination!(f, u, node, data)
 
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Kernel for the photogeneration current of electrons and holes, e.g.
+`integrate(ctsys, Photogeneration!, solution)` returns the contributions per species and region.
+"""
 function Photogeneration!(f, u, node, data)
 
     generationTerm = generation(data, node, data.generationModel)

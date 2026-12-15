@@ -75,4 +75,11 @@ end
     Aqua.test_all(ChargeTransport)
 end
 
+# all exported and public names need a docstring (check available for Julia >= 1.11)
+if isdefined(Base.Docs, :undocumented_names)
+    @testset "Docstrings" begin
+        @test isempty(Base.Docs.undocumented_names(ChargeTransport))
+    end
+end
+
 run_all_tests()

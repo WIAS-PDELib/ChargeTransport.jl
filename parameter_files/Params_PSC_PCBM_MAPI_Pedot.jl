@@ -3,6 +3,12 @@
 
 # representing PCBM | MAPI | Pedot:PSS
 
+"""
+Parameter set for the perovskite solar cell PCBM | MAPI | PEDOT:PSS, taken from
+[Driftfusion](https://github.com/barnesgroupICL/Driftfusion/blob/master/Input_files/pedotpss_mapi_pcbm.csv).
+
+The corresponding [`Params`](@ref) are created with `Params(p)` for an instance `p` of this struct.
+"""
 @kwdef struct Params_PSC_PCBM_MAPI_Pedot
 
     #####################################################################
