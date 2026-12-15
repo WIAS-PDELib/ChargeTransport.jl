@@ -87,13 +87,22 @@ which the user chose for each charge carrier. For the displacement flux we use a
 flux!(f, u, edge, data) = flux!(f, u, edge, data, data.calculationType)
 
 
-# Finite difference discretization of the displacement flux.
-function displacementFlux!(f, u, edge, data)
+"""
+$(TYPEDSIGNATURES)
+Finite difference discretization of the displacement flux (left-hand side of the Poisson equation)
+for the electrostatic potential stored at index `ipsi` of the solution vector,
+
+``f[\\psi] = - \\varepsilon_\\mathrm{s} (\\psi_l - \\psi_k),``
+
+where ``\\varepsilon_\\mathrm{s}`` is the dielectric constant of the edge, i.e. the sum of the regional value and
+the mean of the nodal values at both edge nodes. This function is the shared core of
+[`displacementFlux!`](@ref) and [`poisson_flux!`](@ref), which only differ in the index of the potential.
+"""
+function _displacementFlux!(f, u, edge, data, ipsi)
 
     params = data.params
     paramsnodal = data.paramsnodal
 
-    ipsi = data.index_psi
     nodel = edge.node[2]   # left node
     nodek = edge.node[1]   # right node
     ireg = edge.region
@@ -103,13 +112,46 @@ function displacementFlux!(f, u, edge, data)
     dielConst = params.dielectricConstant[ireg] + (paramsnodal.dielectricConstant[nodel] + paramsnodal.dielectricConstant[nodek]) / 2
     f[ipsi] = - dielConst * dpsi
 
+    return
+end
+
+"""
+$(TYPEDSIGNATURES)
+Displacement flux of the full system, with `ipsi` defaulting to the index of the electrostatic potential `data.index_psi`.
+If Schottky barrier lowering is active, the same flux is additionally assembled for the auxiliary potential
+``\\psi_\\mathrm{R}`` (index `data.barrierLoweringInfo.ipsiStandard`), which solves the Poisson equation
+with standard Schottky contacts and the same space charge density.
+"""
+function displacementFlux!(f, u, edge, data, ipsi = data.index_psi)
+
+    _displacementFlux!(f, u, edge, data, ipsi)
+
     if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn # additional Poisson in case of Barrier Lowering
-        ipsiStandard = data.barrierLoweringInfo.ipsiStandard
-        f[ipsiStandard] = - dielConst * (u[ipsiStandard, 2] - u[ipsiStandard, 1])
+        _displacementFlux!(f, u, edge, data, data.barrierLoweringInfo.ipsiStandard)
     end
 
     return
 
+end
+
+"""
+$(TYPEDSIGNATURES)
+Flux for the Poisson-only equilibrium system (`poissonOnly = true`), which only consists of the displacement flux.
+The electrostatic potential is the first unknown (`ipsi = 1`). With Schottky barrier lowering, the auxiliary
+potential ``\\psi_\\mathrm{R}`` is the second unknown (`ipsiStandard = 2`) and obtains the same flux.
+"""
+function poisson_flux!(f, u, edge, data)
+
+    ipsi = 1
+    ipsiStandard = 2
+
+    _displacementFlux!(f, u, edge, data, ipsi)
+
+    if data.barrierLoweringInfo.BarrierLoweringOn == BarrierLoweringOn
+        _displacementFlux!(f, u, edge, data, ipsiStandard)
+    end
+
+    return
 end
 
 

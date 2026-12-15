@@ -9,7 +9,6 @@ A struct holding all data information including model and numerics information,
 but also all physical parameters for a drift-diffusion simulation of a semiconductor device.
 
 $(TYPEDFIELDS)
-
 """
 mutable struct Data{
         TFuncs <: Function,
@@ -243,7 +242,6 @@ Simplified constructor for Data which only takes the grid
 and the numberOfCarriers as argument. Here, all necessary information
 including the physical parameters, but also some numerical information
 are located.
-
 """
 function Data(
         grid, numberOfCarriers;

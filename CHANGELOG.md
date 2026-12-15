@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Case without ionic carriers and energy calculation for several ionic carriers.
 - Density plots: vacancy densities are now only plotted in the regions where they are defined.
 
+
 ## v1.10.1
 
 ### Fixed

@@ -8,7 +8,6 @@ With help of this constructor we can read out the indices the user chooses for
 electron and hole quasi Fermi potentials.
 
 $(TYPEDFIELDS)
-
 """
 mutable struct BulkRecombination
 
@@ -100,7 +99,6 @@ This struct along with all information necessary will be stored in an Array ioni
 Note that it is possible to use ions as well as ion vacancies.
 
 $(TYPEDFIELDS)
-
 """
 
 mutable struct IonicCarrier
@@ -133,7 +131,6 @@ the index of the charge carrier and the respective region in which they are defi
 This struct along with all information necessary will be stored in an Array trapCarrierList.
 
 $(TYPEDFIELDS)
-
 """
 
 mutable struct TrapCarrier
@@ -289,7 +286,6 @@ conditions. The implementation of this type of boundary condition needs two addi
 species, see the explanation in breaction!(args ..., ::Type{SchottkyBarrierLowering}) for
 further information.
 $(TYPEDFIELDS)
-
 """
 
 mutable struct BarrierLoweringSpecies
