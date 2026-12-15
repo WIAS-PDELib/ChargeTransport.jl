@@ -1,3 +1,5 @@
+<img src="docs/src/images/CT_logo.png" alt="CT.jl Logo" width="200">
+
 ChargeTransport.jl -- Simulating charge transport in semiconductors
 ================================
 [![Build status](https://github.com/WIAS-PDELib/ChargeTransport.jl/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/WIAS-PDELib/ChargeTransport.jl/actions/workflows/ci.yml?query=branch%3Amaster)
