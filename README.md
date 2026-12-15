@@ -1,9 +1,15 @@
-ChargeTransport.jl -- Simulating charge transport in semiconductors
+<p align="center">
+ <img src="docs/src/images/CT_logo.png" alt="ChargeTransport.jl Logo" width="180">
+</p>
+
+ChargeTransport.jl — Simulating charge transport in semiconductors
 ================================
+
 [![Build status](https://github.com/WIAS-PDELib/ChargeTransport.jl/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/WIAS-PDELib/ChargeTransport.jl/actions/workflows/ci.yml?query=branch%3Amaster)
 [![](https://img.shields.io/badge/docs-stable-blue.svg)](https://wias-pdelib.github.io/ChargeTransport.jl/stable)
 [![](https://img.shields.io/badge/docs-dev-blue.svg)](https://wias-pdelib.github.io/ChargeTransport.jl/dev)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.6257906.svg)](https://doi.org/10.5281/zenodo.6257906)
+
 
 `ChargeTransport.jl` simulates charge transport in semiconductors. To this end, it discretizes
 the semiconductor drift-diffusion equations via the Voronoi finite volume method as implemented in [VoronoiFVM.jl](https://github.com/j-fu/VoronoiFVM.jl).
