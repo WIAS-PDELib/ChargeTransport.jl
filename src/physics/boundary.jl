@@ -54,52 +54,11 @@ function breaction!(f, u, bnode, data, ::Type{OhmicContactRobin})
 
     ipsi = data.index_psi
 
-    # electrons and holes entering right hand-side for BC of ipsi
-    for icc in data.electricCarrierList         # Array{Int64, 1}
-
-        icc = data.chargeCarrierList[icc]  # Array{QType, 1}
-        ncc = get_density!(u, bnode, data, icc)
-
-        # subtract doping
-        f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * (params.bDoping[icc, bnode.region])
-        # add charge carrier
-        f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc
-
-    end
-
-    # if ionic carriers are present
-    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
-        # add ionic carriers only in defined regions (otherwise get NaN error)
-        if bnode.cellregions[1] ∈ iicc.regions    # bnode.cellregions = [bnode.region, 0] for outer boundary.
-            icc = iicc.ionicCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            ncc = get_density!(u, bnode, data, icc)
-
-            # subtract doping
-            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * (params.bDoping[icc, bnode.region])
-            # add charge carrier
-            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc
-
-        end
-
-    end
-    # if trap carriers are present
-    for iicc in data.trapCarrierList
-        # add trap carriers only in defined regions (otherwise get NaN error)
-        if bnode.cellregions[1] ∈ iicc.regions    # bnode.cellregions = [bnode.region, 0] for outer boundary.
-            icc = iicc.trapCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            ncc = get_density!(u, bnode, data, icc)
-
-            # subtract doping
-            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * (params.bDoping[icc, bnode.region])
-            # add charge carrier
-            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc
-
-        end
-    end
+    # carrier densities defined as function to take into account different usages (e.g. full system or poissonOnly = true)
+    # Here: full system, from the solution u at the boundary node.
+    carrierDensity = icc -> get_density!(u, bnode, data, icc)
+    # add Σ z_α (n_α - C_α) with boundary doping, over electrons, holes and the ions and traps present in the adjacent region
+    f[ipsi] = _space_charge(carrierDensity, bnode, data, f[ipsi])
 
     f[ipsi] = f[ipsi] - paramsnodal.doping[bnode.index]
     f[ipsi] = - data.λ1 * 1 / tiny_penalty_value * data.constants.q * f[ipsi]

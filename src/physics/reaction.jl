@@ -272,56 +272,13 @@ function _poisson_reaction!(f, u, node, data, scale)
     ipsi = 1
     ipsiStandard = 2
 
-    (; k_B, q) = data.constants
-    params = data.params
-    T = params.temperature
+    q = data.constants.q
 
-    for icc in data.electricCarrierList
-        icc = data.chargeCarrierList[icc]
-        get_DOS!(icc, node, data) # density of states
-        get_BEE!(icc, node, data) # band edge energies
-
-        eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
-        ncc = data.tempDOS1[icc] * data.F[icc](eta)
-
-        f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
-        f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
-    end
-
-    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
-        # add ionic carriers only in defined regions (otherwise get NaN error)
-        if node.region ∈ iicc.regions
-            icc = iicc.ionicCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            get_DOS!(icc, node, data) # density of states
-            get_BEE!(icc, node, data) # band edge energies
-
-            eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
-            ncc = data.tempDOS1[icc] * data.F[icc](eta)
-
-            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
-            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
-        end
-    end
-
-    for iicc in data.trapCarrierList
-        # add trap carriers only in defined regions (otherwise get NaN error)
-        if node.region ∈ iicc.regions
-
-            icc = iicc.trapCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            get_DOS!(icc, node, data) # density of states
-            get_BEE!(icc, node, data) # band edge energies
-
-            eta = params.chargeNumbers[icc] / (k_B * T) * (data.tempBEE1[icc] - q * u[ipsi])
-            ncc = data.tempDOS1[icc] * data.F[icc](eta)
-
-            f[ipsi] = f[ipsi] - params.chargeNumbers[icc] * params.doping[icc, node.region] # subtract doping
-            f[ipsi] = f[ipsi] + params.chargeNumbers[icc] * ncc # add charge carrier
-        end
-    end
+    # carrier densities defined as function to take into account different usages (e.g. full system or poissonOnly = true)
+    # Here: poissonOnly = true, from ψ with vanishing quasi Fermi potentials
+    carrierDensity = icc -> _equilibrium_density!(u[ipsi], node, data, icc)
+    # add Σ z_α (n_α - C_α) over electrons, holes and the ions and traps present in node.region
+    f[ipsi] = _space_charge(carrierDensity, node, data, f[ipsi])
 
     f[ipsi] = f[ipsi] - data.paramsnodal.doping[node.index]
     f[ipsi] = -q * scale * f[ipsi]
@@ -370,42 +327,11 @@ function RHSPoisson!(f, u, node, data, ipsi)
     ####         equation (space charge density)           ####
     ###########################################################
 
-    # electrons and holes entering right hand-side of Poisson in each layer
-    for icc in data.electricCarrierList          # Array{Int64, 1}
-
-        icc = data.chargeCarrierList[icc]   # Array{QType, 1}
-        ncc = get_density!(u, node, data, icc)
-
-        f[ipsi] = f[ipsi] - data.params.chargeNumbers[icc] * (data.params.doping[icc, node.region])  # subtract doping
-        f[ipsi] = f[ipsi] + data.params.chargeNumbers[icc] * ncc   # add charge carrier
-
-    end
-
-    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
-        # add ionic carriers only in defined regions (otherwise get NaN error)
-        if node.region ∈ iicc.regions
-
-            icc = iicc.ionicCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-            ncc = get_density!(u, node, data, icc)
-
-            f[ipsi] = f[ipsi] - data.params.chargeNumbers[icc] * (data.params.doping[icc, node.region])  # subtract doping
-            f[ipsi] = f[ipsi] + data.params.chargeNumbers[icc] * ncc   # add charge carrier
-        end
-    end
-    for iicc in data.trapCarrierList
-        # add trap carriers only in defined regions (otherwise get NaN error)
-        if node.region ∈ iicc.regions
-
-            icc = iicc.trapCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            ncc = get_density!(u, node, data, icc)
-
-            f[ipsi] = f[ipsi] - data.params.chargeNumbers[icc] * (data.params.doping[icc, node.region])  # subtract doping
-            f[ipsi] = f[ipsi] + data.params.chargeNumbers[icc] * ncc   # add charge carrier
-        end
-    end
+    # carrier densities defined as function to take into account different usages (e.g. full system or poissonOnly = true)
+    # Here: full system, from the solution u
+    carrierDensity = icc -> get_density!(u, node, data, icc)
+    # add Σ z_α (n_α - C_α) over electrons, holes and the ions and traps present in node.region
+    f[ipsi] = _space_charge(carrierDensity, node, data, f[ipsi])
 
     f[ipsi] = f[ipsi] - data.paramsnodal.doping[node.index]
     f[ipsi] = - data.constants.q * data.λ1 * f[ipsi]

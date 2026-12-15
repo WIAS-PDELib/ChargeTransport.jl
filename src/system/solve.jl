@@ -70,6 +70,7 @@ function _store_boundary_equilibrium!(ctsys::System, sol)
             Ncc = params.bDensityOfStates[icc, ibreg] + paramsnodal.densityOfStates[icc, bnode[ibreg]]
             Ecc = params.bBandEdgeEnergy[icc, ibreg] + paramsnodal.bandEdgeEnergy[icc, bnode[ibreg]]
 
+            # same as etaFunction, but with potentials in V and E in J, i.e. evaluated in a different order
             eta = params.chargeNumbers[icc] / (k_B * params.temperature / q) * ((sol[icc, bnode[ibreg]] - sol[ipsi, bnode[ibreg]]) + Ecc / q)
             params.bDensityEQ[icc, ibreg] = Ncc * data.F[icc](eta)
         end
@@ -833,55 +834,20 @@ used in [`electroNeutralSolutionBisection`](@ref) and for the Dirichlet values o
 function rhs_poisson_equilibrium(ctsys, ireg, ψ; inode = nothing)
 
     data = ctsys.fvmsys.physics.data
-    (; k_B, q) = data.constants
+    q = data.constants.q
     params = data.params
     paramsnodal = data.paramsnodal
-    T = params.temperature
 
     # band-edge energy and density of states: region value (+ nodal value, if a node is given),
     # same as get_BEE!/get_DOS! in _poisson_reaction!
     Ecc(icc) = isnothing(inode) ? params.bandEdgeEnergy[icc, ireg] : params.bandEdgeEnergy[icc, ireg] + paramsnodal.bandEdgeEnergy[icc, inode]
     Ncc(icc) = isnothing(inode) ? params.densityOfStates[icc, ireg] : params.densityOfStates[icc, ireg] + paramsnodal.densityOfStates[icc, inode]
 
-    # initialize rhs
-    rhs = 0.0 # will be a function of ψ
-
-    # electrons and holes
-    for icc in data.electricCarrierList
-        icc = data.chargeCarrierList[icc]
-        eta = params.chargeNumbers[icc] / (k_B * T) * (Ecc(icc) - q * ψ)  # compute eta without quasi Fermi potentials
-
-        rhs = rhs - params.chargeNumbers[icc] * params.doping[icc, ireg]  # subtract doping
-        rhs = rhs + params.chargeNumbers[icc] * Ncc(icc) * data.F[icc](eta)  # add charge carrier
-    end
-
-    # if ionic carriers are present
-    for iicc in data.ionicCarrierList # ∈ Array{IonicCarrier, 1}
-        # add ionic carriers only in defined regions
-        if ireg ∈ iicc.regions
-            icc = iicc.ionicCarrier           # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            eta = params.chargeNumbers[icc] / (k_B * T) * (Ecc(icc) - q * ψ)  # compute eta without quasi Fermi potentials
-
-            rhs = rhs - params.chargeNumbers[icc] * params.doping[icc, ireg]  # subtract doping
-            rhs = rhs + params.chargeNumbers[icc] * Ncc(icc) * data.F[icc](eta)  # add charge carrier
-        end
-    end
-
-    # if trap carriers are present
-    for iicc in data.trapCarrierList
-        # add trap carriers only in defined regions (otherwise get NaN error)
-        if ireg ∈ iicc.regions
-            icc = iicc.trapCarrier            # species number chosen by user
-            icc = data.chargeCarrierList[icc] # find correct index within chargeCarrierList (Array{QType, 1})
-
-            eta = params.chargeNumbers[icc] / (k_B * T) * (Ecc(icc) - q * ψ)  # compute eta without quasi Fermi potentials
-
-            rhs = rhs - params.chargeNumbers[icc] * params.doping[icc, ireg]  # subtract doping
-            rhs = rhs + params.chargeNumbers[icc] * Ncc(icc) * data.F[icc](eta)  # add charge carrier
-        end
-    end
+    # carrier densities defined as function to take into account different usages (e.g. full system or poissonOnly = true)
+    # Here: from ψ with vanishing quasi Fermi potentials and region (and nodal) parameters
+    carrierDensity = icc -> _equilibrium_density(ψ, Ncc(icc), Ecc(icc), icc, data)
+    # Σ z_α (n_α - C_α) over electrons, holes and the ions and traps present in ireg
+    rhs = _space_charge(carrierDensity, ireg, data, 0.0)
 
     # add nodal doping
     if !isnothing(inode)
