@@ -29,7 +29,7 @@ for i in 2:length(sol.t)
 end
 ```
 
-`get_current_val` calculates the current between the boundary regions 1 and 2. For devices with more contacts, see Ex205.
+`get_current_val` calculates the current between the boundary regions 1 and 2. For devices with more contacts, see [Ex205](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex205_MOSFET.jl).
 
 **Contributions of single processes**, for example how much is lost by recombination, per carrier and region:
 
@@ -74,10 +74,10 @@ plot_IV!(vis[2, 2], biasValues, IV, "I-V curve")
 reveal(vis)
 ```
 
-These functions are made for 1D. `set_plotting_labels` covers electrons and holes; labels for ions or traps need to be added, see Ex104.
+These functions are made for 1D. `set_plotting_labels` covers electrons and holes; labels for ions or traps need to be added, see [Ex104](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex104_PSC_Photogeneration.jl).
 
 !!! note "Planned"
     - one picture for each plot
     - plots in 2D and 3D
 
-**Examples:** Ex101 (all plots), Ex104 (time-dependent current, labels for ions)
+**Examples:** [Ex101](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex101_PIN.jl) (all plots), [Ex104](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex104_PSC_Photogeneration.jl) (time-dependent current, labels for ions)

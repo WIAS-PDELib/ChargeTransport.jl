@@ -65,6 +65,6 @@ data.paramsnodal = paramsnodal
 
 Here, positive values stand for acceptors and negative ones for donors. Band-edge energies, densities of states, mobilities and the dielectric constant can be given per node in the same way, see [Fluxes](fluxes.md). The values per node are added to the values per region, so leave the latter at zero if you only need one of them.
 
-**Example:** Ex102 (nodal doping)
+**Example:** [Ex102](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex102_PIN_nodal_doping.jl) (nodal doping)
 
 More carriers than electrons and holes: [Mobile ions](ions.md), [Traps](traps.md)

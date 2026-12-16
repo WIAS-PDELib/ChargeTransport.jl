@@ -83,4 +83,4 @@ The light does not need to be switched on by hand: [`equilibrium_solve!`](@ref) 
     - *lasers:* stimulated recombination
     - *your own reactions* with `customReaction!`, for example between holes and ions
 
-**Examples:** Ex104 (photogeneration), Ex110 (traps), Ex111 (own reactions), Ex204 (laser)
+**Examples:** [Ex104](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex104_PSC_Photogeneration.jl) (photogeneration), [Ex110](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex110_MoS2_withIons_withTraps.jl) (traps), [Ex111](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex111_PSC_DegradationRecovery.jl) (own reactions), [Ex204](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex204_Laser_simple.jl) (laser)

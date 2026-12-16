@@ -18,6 +18,6 @@ In a laser diode, electrons and holes recombine in the active region and amplify
 
     **Result:** to be decided
 
-    **Example:** Ex204
+    **Example:** [Ex204](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex204_Laser_simple.jl)
 
 More details: [Reactions](../model/reactions.md)

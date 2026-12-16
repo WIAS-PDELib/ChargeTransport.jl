@@ -75,4 +75,4 @@ scan(t) = amplitude * sin(2 * pi * frequency * t)
 !!! note "Planned"
     What to try if the solver does not converge.
 
-**Examples:** Ex101 (bias loop), Ex103 (scan protocols), Ex113 (series and shunt resistance)
+**Examples:** [Ex101](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex101_PIN.jl) (bias loop), [Ex103](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex103_PSC_IVMeasurement.jl) (scan protocols), [Ex113](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex113_PSC_SeriesShuntResistance.jl) (series and shunt resistance)

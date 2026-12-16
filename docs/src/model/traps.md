@@ -28,4 +28,4 @@ params.recombinationTrapCaptureRates[iphit, iphin, regionflake] = s # exchange w
     - trap energy: a single level, or a Gaussian distribution of levels
     - traps together with mobile ions
 
-**Example:** Ex110 (traps and mobile ions in a memristor)
+**Example:** [Ex110](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex110_MoS2_withIons_withTraps.jl) (traps and mobile ions in a memristor)

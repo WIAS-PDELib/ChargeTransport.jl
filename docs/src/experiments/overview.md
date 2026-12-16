@@ -7,8 +7,8 @@ You know the measurement from the lab and want to see what happens inside the de
 | **J-V curve and hysteresis** | Why do forward and reverse scan differ? | [J-V curves and hysteresis](jv_hysteresis.md) |
 | **Degradation and recovery** | How does the efficiency change under light? | [Degradation and recovery](degradation.md) |
 | **Switching of memristors** | How do moving defects change the resistance? | [Switching of memristors](memristor_switching.md) |
-| Series and shunt resistance | How much do losses outside of the device cost? | Ex113 |
-| Transistor output curve | How does the current depend on the drain voltage? | Ex205 |
+| Series and shunt resistance | How much do losses outside of the device cost? | [Ex113](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex113_PSC_SeriesShuntResistance.jl) |
+| Transistor output curve | How does the current depend on the drain voltage? | [Ex205](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex205_MOSFET.jl) |
 
 ## From the lab to the code
 

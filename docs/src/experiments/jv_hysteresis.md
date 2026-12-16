@@ -17,7 +17,7 @@ The voltage at an illuminated solar cell is increased and then decreased again, 
 
 ## How do I do it?
 
-These are the important lines of `Ex104_PSC_Photogeneration.jl`. If the basic steps are new to you, start with [Getting started: PIN diode](../pin.md).
+These are the important lines of [`Ex104_PSC_Photogeneration.jl`](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex104_PSC_Photogeneration.jl). If the basic steps are new to you, start with [Getting started: PIN diode](../pin.md).
 
 **1. Describe the voltage as a function of time**
 
@@ -66,7 +66,7 @@ reverse = solve(ctsys; inival = forward(tend), times = (tend, 2 * tend), control
 |:---|:---|
 | the scan is faster | `scanrate` |
 | there are no mobile ions | leave out `enable_ionic_carrier!` |
-| the interfaces are worse | recombination at the [interfaces](../model/boundary.md), see Ex106 |
-| the cell is preconditioned before the scan | voltage protocol, see Ex112 and Ex201 |
+| the interfaces are worse | recombination at the [interfaces](../model/boundary.md), see [Ex106](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex106_PSC_SurfaceRecombination.jl) |
+| the cell is preconditioned before the scan | voltage protocol, see [Ex112](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex112_PSC_TwoIonicCarriers.jl) and [Ex201](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex201_PSC_Textured.jl) |
 
-**Examples:** Ex104 (main example), Ex106 (recombination at interfaces), Ex112 (two ionic carriers), Ex201 (textured cell in 2D)
+**Examples:** [Ex104](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex104_PSC_Photogeneration.jl) (main example), [Ex106](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex106_PSC_SurfaceRecombination.jl) (recombination at interfaces), [Ex112](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex112_PSC_TwoIonicCarriers.jl) (two ionic carriers), [Ex201](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex201_PSC_Textured.jl) (textured cell in 2D)

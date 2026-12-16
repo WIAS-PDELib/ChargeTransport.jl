@@ -2,6 +2,10 @@
 
 The functions and types are grouped by topic, in the same order as the documentation.
 
+```@docs
+ChargeTransport.ChargeTransport
+```
+
 ## Setting up a problem
 
 ```@autodocs

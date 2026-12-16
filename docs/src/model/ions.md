@@ -123,4 +123,4 @@ println("Energy in eV: ", data.params.bandEdgeEnergy[iphia, regionIntrinsic] / d
 !!! note "Planned"
     Reactions between ions and holes with `customReaction!`.
 
-**Examples:** Ex104 (one ionic carrier), Ex112 (two ionic carriers), Ex111 (reactions with ions)
+**Examples:** [Ex104](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex104_PSC_Photogeneration.jl) (one ionic carrier), [Ex112](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex112_PSC_TwoIonicCarriers.jl) (two ionic carriers), [Ex111](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex111_PSC_DegradationRecovery.jl) (reactions with ions)

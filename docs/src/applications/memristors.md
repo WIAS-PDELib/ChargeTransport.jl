@@ -17,7 +17,7 @@ In a memristor, the resistance depends on the voltage applied before. In the MoS
 
     **Result:** I-V curve with hysteresis, and the effect of barrier lowering and traps
 
-    **Examples:** Ex107 (ions, barrier lowering), Ex110 (ions, traps, barrier lowering)
+    **Examples:** [Ex107](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex107_MoS2_withIons_BarrierLowering.jl) (ions, barrier lowering), [Ex110](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex110_MoS2_withIons_withTraps.jl) (ions, traps, barrier lowering)
 
 Experiment: [Switching of memristors](../experiments/memristor_switching.md)
 

@@ -48,9 +48,9 @@ paramsnodal.densityOfStates[iphin, :] = Nc_nodal
 data.paramsnodal = paramsnodal
 ```
 
-`Ec_nodal` and `Nc_nodal` contain the values at all grid nodes. They are added to the values per region, so do not set `params.bandEdgeEnergy` and `params.densityOfStates` here. Ex105 shows how to calculate them for a linear transition.
+`Ec_nodal` and `Nc_nodal` contain the values at all grid nodes. They are added to the values per region, so do not set `params.bandEdgeEnergy` and `params.densityOfStates` here. [Ex105](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex105_PSC_gradedFlux.jl) shows how to calculate them for a linear transition.
 
 !!! note "Planned"
     A sketch of two neighbouring cells, and a comparison of the schemes.
 
-**Example:** Ex105 (graded interfaces)
+**Example:** [Ex105](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex105_PSC_gradedFlux.jl) (graded interfaces)

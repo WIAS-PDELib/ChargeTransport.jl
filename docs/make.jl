@@ -1,66 +1,52 @@
-using Documenter, ExampleJuggler, Literate, ChargeTransport, PlutoStaticHTML, PlutoSliderServer, VoronoiFVM
+# Local build: julia --project=docs docs/make.jl
 
-DocMeta.setdocmeta!(ExampleJuggler, :DocTestSetup, :(using ExampleJuggler); recursive = true)
-
-exampledir = joinpath(@__DIR__, "..", "examples")
-notebookdir = joinpath(@__DIR__, "..", "notebooks")
-
-modules = modules = [
-    "Ex101_PIN.jl",
-    "Ex102_PIN_nodal_doping.jl",
-    "Ex103_PSC_IVMeasurement.jl",
-    "Ex104_PSC_Photogeneration.jl",
-    "Ex105_PSC_gradedFlux.jl",
-    "Ex106_PSC_SurfaceRecombination.jl",
-    "Ex107_MoS2_withIons_BarrierLowering.jl",
-    "Ex108_CIGS.jl",
-    "Ex109_PSC_NonDimensional.jl",
-    "Ex201_PSC_Textured.jl",
-    "Ex202_PSC_tensorGrid.jl",
-    "Ex203_LBIC_NonDimensional.jl",
-    "Ex204_Laser_simple.jl",
-    "Ex205_MOSFET.jl",
-]
-
-
-cleanexamples()
-
-module_examples = @docmodules(exampledir, modules, use_module_titles = true)
-
-#############################################################################
-
-notebooks = [
-    "PSC example" => "PSC_example.jl",
-]
-
-#pluto_examples = @docplutonotebooks(notebookdir, notebooks, iframe = false)
-
-#############################################################################
+using Documenter, ChargeTransport
 
 makedocs(
     sitename = "ChargeTransport.jl",
     modules = [ChargeTransport],
-    clean = false,
     doctest = true,
     authors = "D. Abdel, Z. Amer, P. Farrell, J. Fuhrmann, P. Jaap",
     repo = "https://github.com/WIAS-PDELib/ChargeTransport.jl",
-    format = Documenter.HTML(size_threshold_ignore = ["allindex.md"]), # this page contains all docstrings and exceeds the default size limit
+    format = Documenter.HTML(
+        prettyurls = get(ENV, "CI", "false") == "true", # local pages can be opened directly as files
+        size_threshold_ignore = ["api.md"], # this page contains all docstrings and exceeds the default size limit
+    ),
     pages = [
-        "Home" => "general.md",
-        "Changelog" => "changes.md",
-        "Mathematical drift-diffusion models" => "backgroundinfo.md",
-        "How to get started" => [
-            #"GeneralInformation.md",
-            "GaAs.md",
-            "PSC.md",
+        "Home" => "index.md",
+        "Mathematical model" => [
+            "At a glance" => "model/overview.md",
+            "Carriers and densities" => "model/carriers.md",
+            "Mobile ions" => "model/ions.md",
+            "Traps" => "model/traps.md",
+            "Fluxes" => "model/fluxes.md",
+            "Reactions" => "model/reactions.md",
+            "Boundary and interface conditions" => "model/boundary.md",
         ],
-        "Types, Constructors and Methods" => "allindex.md",
-        #"Pluto Notebooks" => pluto_examples,
-        "Examples" => module_examples,
-    ]
+        "Getting started: PIN diode" => "pin.md",
+        "Solving and results" => [
+            "Equilibrium, voltage and time stepping" => "simulation/solving.md",
+            "Currents, densities and plots" => "simulation/results.md",
+        ],
+        "Simulate your experiment" => [
+            "Overview" => "experiments/overview.md",
+            "J-V curves and hysteresis" => "experiments/jv_hysteresis.md",
+            "Degradation and recovery" => "experiments/degradation.md",
+            "Switching of memristors" => "experiments/memristor_switching.md",
+        ],
+        "Applications" => [
+            "Overview" => "applications/overview.md",
+            "Perovskite solar cells" => "applications/perovskite_solar_cells.md",
+            "Memristors" => "applications/memristors.md",
+            "MOSFET" => "applications/mosfet.md",
+            "Laser" => "applications/laser.md",
+        ],
+        "API reference" => "api.md",
+        "For developers" => "developers.md",
+        "Publications" => "publications.md",
+        "Changelog" => "changelog.md",
+    ],
 )
-
-cleanexamples()
 
 deploydocs(
     repo = "github.com/WIAS-PDELib/ChargeTransport.jl.git"

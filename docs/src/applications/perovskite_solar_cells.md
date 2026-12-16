@@ -32,32 +32,32 @@ Compared to the [PIN diode](../pin.md), new are: the ions, jumps of the paramete
 
 ## In 2D and 3D
 
-![Grid and electric potential of a two-dimensional device](../assets/example_2d.png)
+![Grid and electric potential of a two-dimensional device](../images/2D-example.png)
 
 The model and the code stay the same, only the grid changes:
 
 | Grid | Package | Example |
 |:---|:---|:---|
-| structured, 2D | [ExtendableGrids.jl](https://github.com/WIAS-PDELib/ExtendableGrids.jl) | Ex202 |
-| unstructured, 2D | [Triangulate.jl](https://github.com/JuliaGeometry/Triangulate.jl) | Ex201, `PSC_2D_unstructuredGrid.jl` |
-| unstructured, 3D | [TetGen.jl](https://github.com/JuliaGeometry/TetGen.jl) | `Grid_3D.jl` |
+| structured, 2D | [ExtendableGrids.jl](https://github.com/WIAS-PDELib/ExtendableGrids.jl) | [Ex202](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex202_PSC_tensorGrid.jl) |
+| unstructured, 2D | [Triangulate.jl](https://github.com/JuliaGeometry/Triangulate.jl) | [Ex201](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex201_PSC_Textured.jl), [`PSC_2D_unstructuredGrid.jl`](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/PSC_2D_unstructuredGrid.jl) |
+| unstructured, 3D | [TetGen.jl](https://github.com/JuliaGeometry/TetGen.jl) | [`Grid_3D.jl`](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Grid_3D.jl) |
 
 ## Variants
 
 | Variant | Example |
 |:---|:---|
-| recombination at the interfaces | Ex106 |
-| graded interfaces | Ex105 |
-| textured cell in 2D | Ex201 |
-| degradation and recovery | Ex111 |
-| anion and cation vacancies | Ex112 |
-| series and shunt resistance | Ex113 |
+| recombination at the interfaces | [Ex106](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex106_PSC_SurfaceRecombination.jl) |
+| graded interfaces | [Ex105](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex105_PSC_gradedFlux.jl) |
+| textured cell in 2D | [Ex201](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex201_PSC_Textured.jl) |
+| degradation and recovery | [Ex111](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex111_PSC_DegradationRecovery.jl) |
+| anion and cation vacancies | [Ex112](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex112_PSC_TwoIonicCarriers.jl) |
+| series and shunt resistance | [Ex113](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex113_PSC_SeriesShuntResistance.jl) |
 
 !!! note "Planned"
     - a picture of the device
     - the J-V curve, with and without mobile ions
 
-**Main example:** Ex104
+**Main example:** [Ex104](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex104_PSC_Photogeneration.jl)
 
 Experiments: [J-V curves and hysteresis](../experiments/jv_hysteresis.md), [Degradation and recovery](../experiments/degradation.md)
 

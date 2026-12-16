@@ -12,12 +12,12 @@ Boundaries without a chosen model are insulating: no current and no electric fie
 
 | Type | Where | Typical use | Example |
 |:---|:---|:---|:---|
-| [`OhmicContact`](@ref) | outer | ideal metal contact on a doped layer | Ex101 |
-| [`SchottkyContact`](@ref) | outer | metal contact with an energy barrier | Ex113 |
-| [`SchottkyBarrierLowering`](@ref) | outer, 1D only | Schottky contact with image force effect | Ex107 |
-| [`MixedOhmicSchottkyContact`](@ref) | outer | barrier for ``\psi``, ohmic for the carriers | Ex112 |
-| [`GateContact`](@ref) | outer | gate separated by an oxide layer | Ex205 |
-| [`InterfaceRecombination`](@ref) | inner | losses between two materials | Ex201 |
+| [`OhmicContact`](@ref) | outer | ideal metal contact on a doped layer | [Ex101](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex101_PIN.jl) |
+| [`SchottkyContact`](@ref) | outer | metal contact with an energy barrier | [Ex113](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex113_PSC_SeriesShuntResistance.jl) |
+| [`SchottkyBarrierLowering`](@ref) | outer, 1D only | Schottky contact with image force effect | [Ex107](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex107_MoS2_withIons_BarrierLowering.jl) |
+| [`MixedOhmicSchottkyContact`](@ref) | outer | barrier for ``\psi``, ohmic for the carriers | [Ex112](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex112_PSC_TwoIonicCarriers.jl) |
+| [`GateContact`](@ref) | outer | gate separated by an oxide layer | [Ex205](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex205_MOSFET.jl) |
+| [`InterfaceRecombination`](@ref) | inner | losses between two materials | [Ex201](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex201_PSC_Textured.jl) |
 | [`InterfaceNone`](@ref) | inner | no additional model (default) | |
 
 ## How do I use it?
@@ -78,7 +78,7 @@ Here, ``\boldsymbol{\nu}`` is the outer normal vector of the semiconductor, and 
 !!! details "Where does this condition come from?"
     We look at the semiconductor ``\Omega_s`` and the oxide layer ``\Omega_\text{ox}`` separately.
 
-    ![Gate contact with oxide layer](../assets/gate_boundary.png)
+    ![Gate contact with oxide layer](../images/Gate-boundary-condition.png)
 
     In both domains, Poisson's equation holds:
 
@@ -158,7 +158,7 @@ function device(inival, V)
 end
 ```
 
-The same idea works for other algebraic equations that depend on the contact voltage and the current. See `Ex113_PSC_SeriesShuntResistance.jl` for the complete example, including the sign convention of the current.
+The same idea works for other algebraic equations that depend on the contact voltage and the current. See [`Ex113_PSC_SeriesShuntResistance.jl`](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex113_PSC_SeriesShuntResistance.jl) for the complete example, including the sign convention of the current.
 
 ## See also
 

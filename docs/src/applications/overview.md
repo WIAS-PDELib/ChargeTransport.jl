@@ -15,4 +15,4 @@ Each page has the same structure: the device, its equations and boundary conditi
 
 !!! note "Planned"
     - a small picture of each device
-    - a list of all example files, including those without an own page, such as the PIN diodes (Ex101, Ex102) and the non-dimensional examples (Ex109, Ex203)
+    - a list of all example files, including those without an own page, such as the PIN diodes ([Ex101](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex101_PIN.jl), [Ex102](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex102_PIN_nodal_doping.jl)) and the non-dimensional examples ([Ex109](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex109_PSC_NonDimensional.jl), [Ex203](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex203_LBIC_NonDimensional.jl))

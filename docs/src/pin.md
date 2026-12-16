@@ -2,7 +2,7 @@
 
 We simulate a GaAs diode with three layers (p-doped, intrinsic, n-doped) and calculate its I-V curve. The device has only electrons and holes and is stationary, so it shows the basic workflow without any extras.
 
-This is a shortened version of `Ex101_PIN.jl`, which also contains the plots.
+This is a shortened version of [`Ex101_PIN.jl`](https://github.com/WIAS-PDELib/ChargeTransport.jl/blob/master/examples/Ex101_PIN.jl), which also contains the plots.
 
 ## Step 0: Packages and units
 
