@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 240" font-family="sans-serif" font-size="14" fill="#222">
+<rect width="560" height="240" fill="#fff"/>
+<line x1="70" y1="190.0" x2="542" y2="190.0" stroke="#888"/>
+<line x1="70" y1="190" x2="70" y2="18" stroke="#888"/>
+<text x="62" y="195.0" text-anchor="end">0 V</text>
+<text x="62" y="35.0" text-anchor="end">1.2 V</text>
+<line x1="70.0" y1="186.0" x2="70.0" y2="194.0" stroke="#888"/><text x="70.0" y="215" text-anchor="middle">0 s</text>
+<line x1="300.0" y1="186.0" x2="300.0" y2="194.0" stroke="#888"/><text x="300.0" y="215" text-anchor="middle">30 s</text>
+<line x1="530.0" y1="186.0" x2="530.0" y2="194.0" stroke="#888"/><text x="530.0" y="215" text-anchor="middle">60 s</text>
+<line x1="70.0" y1="190.0" x2="300.0" y2="30.0" stroke="#2a63b0" stroke-width="3" stroke-linecap="round"/>
+<line x1="300.0" y1="30.0" x2="530.0" y2="190.0" stroke="#d9822b" stroke-width="3" stroke-linecap="round"/>
+<text x="154.3" y="107.3" text-anchor="end" fill="#2a63b0">forward scan</text>
+<text x="445.7" y="107.3" text-anchor="start" fill="#b8651a">reverse scan</text>
+<text x="300.0" y="234" text-anchor="middle">time</text>
+</svg>

@@ -14,9 +14,9 @@ Boundaries without a chosen model are insulating: no current and no electric fie
 |:---|:---|:---|:---|
 | [`OhmicContact`](@ref) | outer | ideal metal contact on a doped layer | Ex101 |
 | [`SchottkyContact`](@ref) | outer | metal contact with an energy barrier | Ex113 |
-| `SchottkyBarrierLowering` | outer, 1D only | Schottky contact with image force effect | Ex107 |
+| [`SchottkyBarrierLowering`](@ref) | outer, 1D only | Schottky contact with image force effect | Ex107 |
 | [`MixedOhmicSchottkyContact`](@ref) | outer | barrier for ``\psi``, ohmic for the carriers | Ex112 |
-| `GateContact` | outer | gate separated by an oxide layer | Ex205 |
+| [`GateContact`](@ref) | outer | gate separated by an oxide layer | Ex205 |
 | [`InterfaceRecombination`](@ref) | inner | losses between two materials | Ex201 |
 | [`InterfaceNone`](@ref) | inner | no additional model (default) | |
 
@@ -73,8 +73,35 @@ params.thicknessOxideGate[bregionGate] = d_ox
 params.surfaceChargeDensityGate[bregionGate] = q * Nss
 ```
 
-!!! note "Planned"
-    The derivation of this condition, which is already in the current documentation, moves here as a collapsible section.
+Here, ``\boldsymbol{\nu}`` is the outer normal vector of the semiconductor, and ``Q_\text{ss} = q N_\text{ss}`` the surface charge density at the interface.
+
+!!! details "Where does this condition come from?"
+    We look at the semiconductor ``\Omega_s`` and the oxide layer ``\Omega_\text{ox}`` separately.
+
+    ![Gate contact with oxide layer](../assets/gate_boundary.png)
+
+    In both domains, Poisson's equation holds:
+
+    ```math
+    \begin{aligned}
+    - \nabla \cdot ( \varepsilon_s \nabla \psi_s ) &= q ( C + p - n ) && \text{in } \Omega_s , \\
+    - \nabla \cdot ( \varepsilon_\text{ox} \nabla \psi_\text{ox} ) &= 0 && \text{in } \Omega_\text{ox} .
+    \end{aligned}
+    ```
+
+    At the interface ``\Gamma_I`` between them, Gauss's law connects the electric fields on both sides with the surface charge ``Q_\text{ss}``:
+
+    ```math
+    \varepsilon_s \nabla \psi_s \cdot \boldsymbol{\nu} - \varepsilon_\text{ox} \nabla \psi_\text{ox} \cdot \boldsymbol{\nu} = Q_\text{ss} .
+    ```
+
+    The oxide is thin, so we assume that the potential changes linearly across it:
+
+    ```math
+    \nabla \psi_\text{ox} \cdot \boldsymbol{\nu} = \frac{ U_G - \psi_s }{ d_\text{ox} } .
+    ```
+
+    Inserting this with ``\psi = \psi_s`` gives the condition above.
 
 ### Recombination at an interface
 

@@ -28,6 +28,8 @@ makedocs(
         "Mathematical model" => [
             "At a glance" => "model/overview.md",
             "Carriers and densities" => "model/carriers.md",
+            "Mobile ions" => "model/ions.md",
+            "Traps" => "model/traps.md",
             "Fluxes" => "model/fluxes.md",
             "Reactions" => "model/reactions.md",
             "Boundary and interface conditions" => "model/boundary.md",
@@ -36,6 +38,12 @@ makedocs(
         "Solving and results" => [
             "Equilibrium, voltage and time stepping" => "simulation/solving.md",
             "Currents, densities and plots" => "simulation/results.md",
+        ],
+        "Simulate your experiment" => [
+            "Overview" => "experiments/overview.md",
+            "J-V curves and hysteresis" => "experiments/jv_hysteresis.md",
+            "Degradation and recovery" => "experiments/degradation.md",
+            "Switching of memristors" => "experiments/memristor_switching.md",
         ],
         "Applications" => [
             "Overview" => "applications/overview.md",

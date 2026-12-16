@@ -131,5 +131,6 @@ end
 ## Where to go next
 
 - Another contact type: [Boundary and interface conditions](model/boundary.md)
-- Other statistics functions, ions or traps: [Carriers and densities](model/carriers.md)
-- A heterostructure with light, ions and a time-dependent scan: [Perovskite solar cells](applications/perovskite_solar_cells.md)
+- Other statistics functions: [Carriers and densities](model/carriers.md)
+- More carriers: [Mobile ions](model/ions.md), [Traps](model/traps.md)
+- Light, ions and a time-dependent scan: [J-V curves and hysteresis](experiments/jv_hysteresis.md)

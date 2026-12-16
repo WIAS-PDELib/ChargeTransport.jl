@@ -111,11 +111,6 @@ The corresponding [`Params`](@ref) are created with `Params(p)` for an instance 
     Ca = 1.6e25 / (m^3)
 end
 
-"""
-$(SIGNATURES)
-
-Create a `ChargeTransport.Params` object directly from `Params_PSC_TiO2_MAPI_spiro`
-"""
 function Params(p::Params_PSC_TiO2_MAPI_spiro)
 
     params = Params(

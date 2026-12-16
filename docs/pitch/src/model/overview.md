@@ -34,7 +34,7 @@ n_\alpha = N_\alpha \mathcal{F}_\alpha ( \eta_\alpha ), \qquad
 
 | Term | Question | Page |
 |:---|:---|:---|
-| ``n_\alpha`` | Which carriers exist, and which statistics do they follow? | [Carriers and densities](carriers.md) |
+| ``n_\alpha`` | Which carriers exist, and which statistics do they follow? | [Carriers and densities](carriers.md), [Mobile ions](ions.md), [Traps](traps.md) |
 | ``\mathbf{j}_\alpha`` | How do the carriers move? | [Fluxes](fluxes.md) |
 | ``r_\alpha`` | How are carriers created, removed or converted? | [Reactions](reactions.md) |
 | boundary | What happens at contacts and interfaces? | [Boundary and interface conditions](boundary.md) |
@@ -54,6 +54,14 @@ Every simulation follows the same steps:
 
 [Getting started: PIN diode](../pin.md) goes through these steps one by one.
 
+### Where the input is stored
+
+| Object | Content |
+|:---|:---|
+| [`Data`](@ref) | all choices about the model, such as statistics functions, contact types, recombination, generation and fluxes |
+| [`Params`](@ref), stored in `data.params` | the numbers per region, such as mobilities, band-edge energies and doping |
+| [`ParamsNodal`](@ref), stored in `data.paramsnodal` | optional: numbers per grid node, for parameters which vary in space |
+
 ## Notation
 
 | Symbol | Meaning | Symbol | Meaning |
@@ -66,3 +74,9 @@ Every simulation follows the same steps:
 | ``r_\alpha`` | reaction rate | ``\varepsilon_s`` | dielectric permittivity |
 | ``q`` | elementary charge | ``k_B`` | Boltzmann constant |
 | ``T`` | temperature | | |
+
+## Further reading
+
+1. P. Farrell, D. H. Doan, M. Kantner, J. Fuhrmann, T. Koprucki, and N. Rotundo. [Drift-Diffusion Models](https://www.taylorfrancis.com/chapters/edit/10.4324/9781315152318-25/drift-diffusion-models-patricio-farrell-nella-rotundo-duy-hai-doan-markus-kantner-j%C3%BCrgen-fuhrmann-thomas-koprucki). In: Optoelectronic Device Modeling and Simulation: Fundamentals, Materials, Nanostructures, LEDs, and Amplifiers. CRC Press Taylor & Francis Group, 2017, pp. 733–771.
+2. S. Selberherr. [Analysis and Simulation of Semiconductor Devices](https://link.springer.com/book/10.1007/978-3-7091-8752-4). Springer-Verlag, 1984.
+3. S. M. Sze and K. K. Ng. [Physics of Semiconductor Devices](https://onlinelibrary.wiley.com/doi/book/10.1002/0470068329). Wiley, 2006.

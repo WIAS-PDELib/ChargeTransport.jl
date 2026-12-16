@@ -109,11 +109,6 @@ The corresponding [`Params`](@ref) are created with `Params(p)` for an instance 
 end
 
 
-"""
-$(SIGNATURES)
-
-Create a `ChargeTransport.Params` object directly from `Params_PSC_PCBM_MAPI_PTAA`
-"""
 function Params(p::Params_PSC_PCBM_MAPI_PTAA)
 
     params = Params(

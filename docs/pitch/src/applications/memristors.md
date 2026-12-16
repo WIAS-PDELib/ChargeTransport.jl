@@ -19,4 +19,6 @@ In a memristor, the resistance depends on the voltage applied before. In the MoS
 
     **Examples:** Ex107 (ions, barrier lowering), Ex110 (ions, traps, barrier lowering)
 
-More details: [Carriers and densities](../model/carriers.md), [Boundary and interface conditions](../model/boundary.md)
+Experiment: [Switching of memristors](../experiments/memristor_switching.md)
+
+More details: [Mobile ions](../model/ions.md), [Traps](../model/traps.md), [Boundary and interface conditions](../model/boundary.md)

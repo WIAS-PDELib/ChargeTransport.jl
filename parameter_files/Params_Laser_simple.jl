@@ -467,11 +467,6 @@ The corresponding [`Params`](@ref) are created with `Params(p)` for an instance 
 
 end
 
-"""
-$(SIGNATURES)
-
-Create a `ChargeTransport.Params` object directly from `Params_Laser_simple`
-"""
 function Params(p::Params_Laser_simple)
 
     params = Params(
