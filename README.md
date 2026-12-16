@@ -1,5 +1,8 @@
 <p align="center">
- <img src="docs/src/images/CT_logo.png" alt="ChargeTransport.jl Logo" width="180">
+ <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-dark.png">
+  <img src="docs/src/assets/logo.png" alt="ChargeTransport.jl Logo" width="180">
+ </picture>
 </p>
 
 ChargeTransport.jl — Simulating charge transport in semiconductors
